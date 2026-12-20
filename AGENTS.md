@@ -9,3 +9,7 @@ The architect owns the research question, interpretation and scope. The implemen
 - Preserve original outputs for comparison. Treat donors as independent units. Distinguish missing measurements from measured zeros, RNA from protein activity, and exploration from confirmation.
 - If blocked, continue independent work. Report the failed operation, error, attempts, remaining impact and smallest necessary intervention. Never invent results.
 - Return commit IDs, checks with results, discrepancies, limitations and decisions for the architect. Distinguish local commits from pushed work. Do not merge, contact researchers, incur costs or submit a manuscript without authorization.
+
+## Persistent execution environment policy
+
+Do not retry Zenodo acquisition. The architect maintains verified publisher files and runs the finished implementation on real data. Develop and test offline using synthetic fixtures where needed. Provide exact reproduction commands and distinguish local tests from architect-run results. Verify checksums before committing supplied aggregate outputs. Never reconstruct missing verification tables.
