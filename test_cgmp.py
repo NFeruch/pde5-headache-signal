@@ -18,3 +18,35 @@ class FeatureTest(unittest.TestCase):
         for extra in (["ENSG5", "IRAG1"], ["ENSG4.1", "other"]):
             with self.assertRaises(ValueError):
                 cgmp.resolve("a", pd.DataFrame(rows + [extra]), csr_matrix((6, 3)), [])
+
+
+class DetectionTest(unittest.TestCase):
+    def test_depth_and_fixed_margins(self):
+        a = np.array([True, False, False, True, True, False])
+        b = np.array([True, False, False, False, True, True])
+        result = cgmp.baseline(a, b, np.array([1, 1, 1, 2, 2, 2]), 2)
+        self.assertAlmostEqual(result["expected"], 5/3)
+        self.assertEqual(result["shared_bins"], 2)
+        self.assertEqual(result["support"], 2)
+        tied = cgmp.baseline(a, ~np.zeros(6, bool), np.ones(6), 10)
+        self.assertEqual((tied["variable_bins"], tied["occupied_bins"]), (0, 1))
+
+    def test_conditional_and_unavailable(self):
+        d = pd.DataFrame(0, index=range(3), columns=cgmp.GENES)
+        d["PDE5A"] = [2, 1, 0]
+        d["PRKG1"] = [1, 0, 0]
+        d["IRAG1"] = np.nan
+        markers, pairs, depths = [], [], []
+        cgmp.measure(d.assign(depth=4), {}, markers, pairs, depths)
+        one, two = [p for p in pairs if p["second"] == "PRKG1"]
+        self.assertEqual((one["second_given_first"], one["first_given_second"]), (.5, 1))
+        self.assertTrue(np.isnan(two["first_given_second"]))
+        self.assertEqual(two["joint"], 0)
+        self.assertTrue(all(p["status"] == "unavailable" for p in pairs if p["second"] == "IRAG1"))
+        self.assertEqual(len(pairs), 22)
+
+    def test_no_partial_means(self):
+        d = pd.DataFrame(dict(key="x", N=[1, 3, 9], rate=[0., 0., 1.], other=[1, 1, np.nan]))
+        row = cgmp.summarize(d, ["key"], ["rate", "other"]).iloc[0]
+        self.assertEqual((row.rate, row.rate_loo_min, row.rate_loo_max), (1/3, 0, .5))
+        self.assertEqual(row.other_samples, 2)
