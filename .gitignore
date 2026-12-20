@@ -1,0 +1,6 @@
+data/
+*.gz
+*.tar
+*.rds
+__pycache__/
+.venv/
