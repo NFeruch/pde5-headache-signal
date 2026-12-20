@@ -89,13 +89,17 @@ def summarize(d, keys):
     return stats
 
 
-def main(out):
-    tg, genes = nuclei()
-    inventory = {sample: coverage(genes) for sample in tg["sample"].unique()}
+def author_metadata():
     digest = hashlib.sha256(Path("data/metadata.csv").read_bytes()).hexdigest()
     if digest != "ae10669f06a9c552c446eaa9b046bc95a93faa3a8bd15bc6f55a895a721637b9":
         raise ValueError("Unexpected author metadata")
-    meta = pd.read_csv("data/metadata.csv", index_col=0, low_memory=False)
+    return pd.read_csv("data/metadata.csv", index_col=0, low_memory=False)
+
+
+def main(out):
+    tg, genes = nuclei()
+    inventory = {sample: coverage(genes) for sample in tg["sample"].unique()}
+    meta = author_metadata()
     pilot = pd.read_csv("erectile.csv").groupby("sample").cells.first().to_dict()
     frames = []
     with tarfile.open("data/cc.tar") as archive:
