@@ -9,6 +9,21 @@ from pathlib import Path
 
 
 class FetchTest(unittest.TestCase):
+    def test_cc_rejects_bad_metadata_cache(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "data").mkdir()
+            (root / "data/cc.tar").write_bytes(b"fixture")
+            digest = hashlib.sha256(b"fixture").hexdigest()
+            (root / "sums").write_text(f"{digest}  data/cc.tar\n")
+            target = root / "data/metadata.rar"
+            target.write_bytes(b"invalid")
+            result = subprocess.run(["bash", Path("fetch.sh").resolve(), "cc"],
+                                    cwd=root, capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(b"data/metadata.rar: FAILED", result.stdout)
+            self.assertEqual(target.read_bytes(), b"invalid")
+
     def test_failed_downloads_and_existing_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
