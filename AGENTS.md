@@ -13,3 +13,13 @@ The architect owns the research question, interpretation and scope. The implemen
 ## Persistent execution environment policy
 
 Do not retry Zenodo acquisition. The architect maintains verified publisher files and runs the finished implementation on real data. Develop and test offline using synthetic fixtures where needed. Provide exact reproduction commands and distinguish local tests from architect-run results. Verify checksums before committing supplied aggregate outputs. Never reconstruct missing verification tables.
+
+## Architect handoffs
+
+Nick only relays text prompts between the architect and implementer. Never
+ask Nick to run commands or download, upload, attach or transfer files.
+This supersedes any earlier verification archive or file transfer requirement.
+Accept text verification and label it architect-reported, separate from
+independently reproduced results. Never fabricate or reconstruct missing
+aggregate artifacts. When further verification is needed, give Nick an exact
+text prompt for the architect.
