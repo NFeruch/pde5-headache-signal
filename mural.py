@@ -54,3 +54,55 @@ def discrepancies(data, scope):
                               lost=(a > 0) & (b == 0), gained=(a == 0) & (b > 0),
                               altered=(a > 0) & (b > 0) & (a != b)))
     return flags.groupby(data["sample"]).sum().reset_index().assign(scope=scope)
+
+
+def classify(data):
+    detected = data[MARKERS].gt(0)
+    first = detected[PANEL[:2]].sum(axis=1)
+    second = detected[["KCNJ8", "ABCC9"]].sum(axis=1)
+    return data.assign(score=detected[PANEL].sum(axis=1),
+                       MYH11_CNN1=first, KCNJ8_ABCC9=second,
+                       membership=np.select([(first == 2) & (second == 2), first == 2, second == 2],
+                                            ["both", "MYH11_CNN1", "KCNJ8_ABCC9"], "neither"))
+
+
+def distribution(data, field, levels):
+    grid = pd.MultiIndex.from_product([sorted(data["sample"].unique()), levels],
+                                      names=["sample", field])
+    d = data.assign(positive_1=data.pde5a.ge(1), positive_2=data.pde5a.ge(2))
+    groups = d.groupby(["sample", field])
+    stats = groups[["positive_1", "positive_2"]].sum()
+    stats["N"] = groups.size()
+    stats = stats.reindex(grid, fill_value=0).reset_index()
+    stats["scope"] = "sample"
+    totals = stats.groupby(field)[["N", "positive_1", "positive_2"]].sum().reset_index()
+    stats = pd.concat([stats, totals.assign(scope="pooled")], ignore_index=True)
+    for k in (1, 2):
+        stats[f"fraction_{k}"] = stats[f"positive_{k}"] / stats.N
+    return stats
+
+
+def clusters(data, field):
+    levels = sorted(data[field].unique())
+    stats = distribution(data, field, levels).query("scope == 'sample'").copy()
+    groups = data.groupby(["sample", field])
+    depth = groups.depth.quantile([.25, .5, .75]).unstack()
+    depth.columns = ["depth_p25", "depth_median", "depth_p75"]
+    stats = stats.join(depth, on=["sample", field])
+    stats["share"] = stats.N / stats.groupby(field).N.transform("sum")
+    stats["majority"] = stats.share > .5
+    positive = data[MARKERS].gt(0).groupby([data["sample"], data[field]]).sum()
+    markers = stats[["sample", field, "N"]].join(positive, on=["sample", field])
+    markers = markers.melt(["sample", field, "N"], var_name="marker", value_name="positive")
+    markers["positive"] = markers.positive.fillna(0).astype(int)
+    markers["fraction"] = markers.positive / markers.N
+    summaries = []
+    for cluster, block in stats.groupby(field):
+        for k in (1, 2):
+            rates = block[f"fraction_{k}"].dropna()
+            loo = (rates.sum() - rates) / (len(rates) - 1) if len(rates) >= 3 else pd.Series(dtype=float)
+            summaries.append(dict(cluster=cluster, cutoff=k, samples=len(rates), N=block.N.sum(),
+                                  dominated=block.majority.any(), mean_fraction=rates.mean(),
+                                  loo_min=loo.min(), loo_max=loo.max()))
+    return [frame.rename(columns={field: "cluster"}).assign(field=field)
+            for frame in (stats, markers, pd.DataFrame(summaries))]

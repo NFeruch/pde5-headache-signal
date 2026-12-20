@@ -18,3 +18,23 @@ class IdentityTest(unittest.TestCase):
         d = pd.DataFrame(dict(sample="x", RGS5_coding=[0, 2, 1, 2], final_RGS5=[1, 0, 2, 2]))
         row = discrepancies(d, "all").iloc[0]
         self.assertEqual((row.changed, row.lost, row.gained, row.altered), (3, 1, 1, 1))
+
+
+class ProfileTest(unittest.TestCase):
+    def test_overlap_and_absent_strata(self):
+        from mural import classify, clusters, distribution, MARKERS
+        d = pd.DataFrame(0, index=range(4), columns=MARKERS)
+        d.loc[[0, 1], ["MYH11", "CNN1"]] = 5
+        d.loc[[0, 2], ["KCNJ8", "ABCC9"]] = 1
+        d["RGS5_coding"] = 5
+        d = classify(d.assign(pde5a=[1, 2, 0, 1], depth=100,
+                              sample=list("aabc"), author=[1, 1, 1, 2]))
+        self.assertEqual(d.membership.tolist(), ["both", "MYH11_CNN1", "KCNJ8_ABCC9", "neither"])
+        self.assertEqual(d.score.tolist(), [2, 2, 0, 0])
+        counts = distribution(d, "score", range(5))
+        self.assertEqual(len(counts), 20)
+        self.assertTrue(counts.query("N == 0").fraction_1.isna().all())
+        stats, markers, summary = clusters(d, "author")
+        self.assertEqual(stats.N.sum(), 4)
+        self.assertEqual(len(markers), 6 * len(MARKERS))
+        self.assertTrue(summary.dominated.all())
