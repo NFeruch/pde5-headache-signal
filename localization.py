@@ -15,7 +15,7 @@ RDS = Path("data/Final_CD45_neg_Dura.rds")
 PRIMARY = ("Mural cells", "Fibroblasts", "Endothelial cells")
 
 
-def measurements(root, meta, expected):
+def measurements(root, meta, expected, markers=None):
     if (meta.isna().any().any() or meta.eq("").any().any()
             or meta.groupby("sample").size().to_dict() != expected):
         raise ValueError("Incomplete annotations or sample inventory mismatch")
@@ -27,12 +27,14 @@ def measurements(root, meta, expected):
         if target.sum() != 1 or not target.equals(genes[1].eq("PDE5A")):
             raise ValueError(f"{sample}: missing or ambiguous PDE5A")
         counts = x[:, pos]
+        if markers:
+            part = part.assign(**markers(sample, genes, counts))
         frames.append(part.assign(depth=counts.sum(axis=0).A1,
                                   pde5a=counts[target.to_numpy()].toarray().ravel()))
     return pd.concat(frames, ignore_index=True)
 
 
-def load():
+def load(markers=None):
     for path, digest in [(ARCHIVE, "61828ab2073e64da271dff565f80a06d"),
                          (RDS, "63fc74ba2d15ab1ac9cd9b6ada022833")]:
         with path.open("rb") as stream:
@@ -41,18 +43,19 @@ def load():
     expected = pd.read_csv("coverage.csv", index_col="prefix").cells.to_dict()
     if sum(expected.values()) != 12037:
         raise ValueError("Unexpected final population size")
-    return read_inputs(RDS, ARCHIVE, expected)
+    return read_inputs(RDS, ARCHIVE, expected, markers)
 
 
-def read_inputs(rds, archive, expected):
+def read_inputs(rds, archive, expected, markers=None):
     with tempfile.TemporaryDirectory(dir="data") as tmp:
         root = Path(tmp)
         annotations = root / "annotations.csv"
         subprocess.run(["R", "--vanilla", "--slave", "-f", "annotations.R",
-                        "--args", rds, annotations], check=True)
-        meta = pd.read_csv(annotations, keep_default_na=False)
+                        "--args", rds, annotations] + (["clusters"] if markers else []), check=True)
+        meta = pd.read_csv(annotations, keep_default_na=False,
+                           dtype={"seurat_clusters": str, "seurat_clusters_modified": str})
         extract(archive, root)
-        return measurements(root, meta, expected)
+        return measurements(root, meta, expected, markers)
 
 
 def inventory(data):
@@ -95,7 +98,7 @@ def pair_support(part, pair, bins):
                    difference_pp=100 * (a - b))
 
 
-def contrasts(data, primary):
+def contrasts(data, primary, diagnostics=False):
     rows = []
     for a, b in combinations(primary, 2):
         for sample, part in data.groupby("sample"):
@@ -105,6 +108,7 @@ def contrasts(data, primary):
     pairs = pd.DataFrame(rows)
     keys = ["a", "b", "bins", "cutoff"]
     summaries = []
+    individual = []
     for key, block in pairs.groupby(keys):
         bins = key[2]
         for floor in (10, 30, 50):
@@ -121,8 +125,14 @@ def contrasts(data, primary):
                     loo = (diff.sum() - diff) / (len(diff) - 1)
                     record.update(loo_min_pp=loo.min(), loo_max_pp=loo.max())
             summaries.append(record)
+            if diagnostics:
+                diagnostic = block.assign(floor=floor, supported=ok, group_eligible=ok.all())
+                diagnostic.loc[~ok, ["fraction_a", "fraction_b", "difference_pp"]] = np.nan
+                individual.append(diagnostic)
     # Keep support for stopped sensitivities, suppress estimates for the entire pair.
     summary = pd.DataFrame(summaries)
+    if diagnostics:
+        return pd.concat(individual, ignore_index=True), summary
     pairs = pairs.merge(summary[summary.floor == 10][keys + ["eligible"]], on=keys)
     pairs.loc[~pairs.eligible, ["fraction_a", "fraction_b", "difference_pp"]] = np.nan
     return pairs, summary
