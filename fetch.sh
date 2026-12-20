@@ -12,6 +12,9 @@ fetch() (
         flock 9
         check=md5sum
         digest=63fc74ba2d15ab1ac9cd9b6ada022833
+    elif [ "$file" = data/metadata.rar ]; then
+        check=sha256sum
+        digest=4ad311a8f397eda2dbc5d5054fb842e59a56a2ce05274b02b7dfd79a7b514b86
     else
         check=sha256sum
         digest=$(awk -v path="$file" '$2 == path {print $1}' sums)
@@ -46,6 +49,9 @@ case ${1:-pilot} in
         if [ "${1:-pilot}" = pilot ]; then
             fetch data/dura-prefix.rds -r 0-134217727 "$zenodo"
         fi ;;
+    cc)
+        fetch data/cc.tar "$geo/GSE206nnn/GSE206528/suppl/GSE206528_RAW.tar"
+        fetch data/metadata.rar https://raw.githubusercontent.com/zlyingithub/single-cell-sequence-of-human-corpora-cavernosa/c187d5bfe55ae973d5e0002f9f99d46cf6254537/metadata.rar ;;
     full) fetch data/Final_CD45_neg_Dura.rds "$zenodo" ;;
-    *) echo 'Usage: bash fetch.sh [geo|pilot|full]' >&2; exit 2 ;;
+    *) echo 'Usage: bash fetch.sh [geo|pilot|full|cc]' >&2; exit 2 ;;
 esac
