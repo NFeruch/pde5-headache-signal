@@ -51,7 +51,8 @@ def read_data():
 
 def populations(data, primary):
     labels = {name.casefold(): name for name in data.label.unique()}
-    if len(set(primary)) != 3 or len(primary) != 3:
+    if (len(primary) != 3 or len({name.casefold() for name in primary}) != 3
+            or len(labels) != data.label.nunique() or any(name.casefold() not in labels for name in primary)):
         raise ValueError("Supply mural, fibroblast and endothelial labels in order")
     for name in primary:
         label = labels[name.casefold()]
@@ -108,7 +109,9 @@ def measure(part, key, markers, pairs, depths):
             a, b = detected.get(first), detected.get(second)
             ok = a is not None and b is not None
             status = "measured" if ok else ("unavailable" if n else "absent_population")
-            row = dict(**pair, status=status)
+            row = dict(**pair, status=status, first_n=np.nan, second_n=np.nan,
+                       first_rate=np.nan, second_rate=np.nan, joint=np.nan, joint_rate=np.nan,
+                       first_given_second=np.nan, second_given_first=np.nan)
             if ok:
                 joint = (a & b).sum()
                 row.update(first_n=a.sum(), second_n=b.sum(), first_rate=a.mean(),
@@ -122,7 +125,8 @@ def measure(part, key, markers, pairs, depths):
                     if (z < 0).any():
                         raise ValueError("Negative residual depth")
                 for bins in (10, 5, 20):
-                    result = dict(**pair, basis=basis, bins=bins, status=status)
+                    result = dict(**pair, basis=basis, bins=bins, status=status,
+                                  support=np.nan, expected_rate=np.nan, excess_pp=np.nan)
                     if ok:
                         stats = baseline(a, b, z, bins)
                         result.update(stats, observed=joint, expected_rate=stats["expected"]/n,
@@ -139,6 +143,7 @@ def summarize(table, keys, metrics):
     for key, block in table.groupby(keys):
         row = dict(zip(keys, key), pooled_N=block.N.sum())
         for metric in metrics:
+            row[metric] = row[metric + "_loo_min"] = row[metric + "_loo_max"] = np.nan
             values = block[metric]
             row[metric + "_samples"] = values.count()
             if values.notna().all():
@@ -172,6 +177,8 @@ def report(data, features, out, primary=PRIMARY):
         block = depths.copy()
         block.loc[~passed, ["expected_rate", "excess_pp"]] = np.nan
         summary = summarize(block, depth_keys, ["expected_rate", "excess_pp"])
+        failed = depths.loc[~passed].groupby(depth_keys)["sample"].agg(" ".join)
+        summary = summary.join(failed.rename("failed_samples"), on=depth_keys)
         summary["floor"] = floor
         summary["eligible"] = summary.excess_pp_samples == data["sample"].nunique()
         summaries.append(summary)

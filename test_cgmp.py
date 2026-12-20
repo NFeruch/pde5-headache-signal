@@ -50,3 +50,28 @@ class DetectionTest(unittest.TestCase):
         row = cgmp.summarize(d, ["key"], ["rate", "other"]).iloc[0]
         self.assertEqual((row.rate, row.rate_loo_min, row.rate_loo_max), (1/3, 0, .5))
         self.assertEqual(row.other_samples, 2)
+
+    def test_group_stop_preserves_individual(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+
+        data = pd.DataFrame(0, index=range(60), columns=cgmp.GENES)
+        data["sample"] = np.repeat(["A", "B", "C"], 20)
+        data["depth"] = np.tile(np.repeat(np.arange(10) + 5, 2), 3)
+        data["PDE5A"] = data["PRKG1"] = np.tile([1, 0], 30)
+        data.loc[40:, "PRKG1"] = np.nan
+        with tempfile.TemporaryDirectory() as tmp, patch.object(
+            cgmp, "populations", return_value=[("score", "2", data)]
+        ), patch.object(cgmp, "PAIRS", [("PDE5A", "PRKG1")]):
+            out = Path(tmp) / "tables"
+            cgmp.report(data, pd.DataFrame(), out)
+            means = pd.read_csv(out / "depth_means.csv")
+            self.assertFalse(means.eligible.any())
+            self.assertTrue(means.excess_pp.isna().all())
+            diag = pd.read_csv(out / "depth.csv")
+            rows = diag.query("bins == 10 and cutoff == 1 and basis == 'total'")
+            self.assertEqual(rows.supported_10.tolist(), [True, True, False])
+            self.assertFalse(rows.supported_30.any())
+            self.assertEqual(rows.excess_pp.dropna().tolist(), [25, 25])
+            self.assertEqual(rows.status.iloc[-1], "unavailable")
