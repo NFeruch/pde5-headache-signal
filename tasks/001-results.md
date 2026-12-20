@@ -2,7 +2,11 @@
 
 Baseline `49a12a8b733dd4887f3555570bbb01aa77eea9e2` after fetching main and fast-forwarding work from 45955a7. Linux x86-64, Debian 13, 30 GiB disk available, 16 GiB memory available and 16 GiB cgroup limit, no swap. Python 3.12.14 in the existing isolated .venv matched requirements.txt (numpy 2.3.5, pandas 3.1.2, rdata 1.1.0, scipy 1.17.0). R was initially absent. For a synthetic smoke check only, Debian packages extracted under /tmp supplied R 4.5.0, Matrix 1.7-3 and lattice 0.22-7. SeuratObject was unavailable.
 
-## Reproduce — blocked for dura, pass for GEO
+## Pilot reproduction — pass
+
+The architect independently ran commit `469fc6a` with authenticated cached inputs. All four tests passed under both normal and optimized Python. All nine CSVs matched the GitHub reference files byte for byte, including dura.csv, dura_prefix.csv, coverage.csv and dura_control.csv. This verifies pilot reproduction. Complete-object validation remains pending.
+
+### Initial implementation run
 
 After inspecting fetch.sh, I used the following baseline commands. The download stopped at Zenodo. I proceeded with the three verified inputs only.
 
@@ -28,7 +32,7 @@ NCBI served all three files with matching SHA-256. Both baseline and hardened ru
 
 Inventory across 38,028 nuclei gives 3,873 neuronal, 1,108 PDE5A positive and 1,022 joint detections. Rounded donor expectations sum to 992.65. The code bins depth within donor then crosses bins with cellID. PLAN.md could be read as binning within each subtype. I preserved the implemented endpoint. Eight erectile samples total 64,993 cells and 19,256 PDE5A detections.
 
-No fresh comparison was possible for dura.csv, dura_prefix.csv, coverage.csv or dura_control.csv. In the archived tables, coverage sizes agree with every prefix and sum to 12,037. All five gene totals agree with dura.csv. MEN05 and MEN08 contribute 64 and 106 PDE5A detections. The 326 matching genes (183 at ≥170 cells) and two-count totals cannot be recomputed from those summaries.
+In the initial implementation run, no fresh comparison was possible for dura.csv, dura_prefix.csv, coverage.csv or dura_control.csv. In the archived tables, coverage sizes agree with every prefix and sum to 12,037. All five gene totals agree with dura.csv. MEN05 and MEN08 contribute 64 and 106 PDE5A detections. The 326 matching genes (183 at ≥170 cells) and two-count totals cannot be recomputed from those summaries.
 
 ## Complete object — blocked
 
@@ -44,4 +48,4 @@ The five zero groups still have 8,152–10,899 detected genes and 63–184 PRKG1
 
 ## Hardening — pass on available inputs
 
-From the repository root with .venv active, `bash reproduce.sh geo` and `PYTHONOPTIMIZE=1 bash reproduce.sh geo` passed. Both `python -m unittest -v` and `python -O -m unittest -v` passed four tests covering interrupted and corrupt downloads, existing files, serialization mismatch, label checks, invalid counts, reorderings and changed values. A temporary two-cell S4 fixture with a five-gene dgCMatrix passed native export via `R --vanilla --slave -f inspect.R`, Python slot reading, self-comparison and all four report writers. This fixture did not exercise actual Seurat metadata or authenticate the pilot stream. Full and pilot modes remain unverified on study data.
+From the repository root with .venv active, `bash reproduce.sh geo` and `PYTHONOPTIMIZE=1 bash reproduce.sh geo` passed. Both `python -m unittest -v` and `python -O -m unittest -v` passed four tests covering interrupted and corrupt downloads, existing files, serialization mismatch, label checks, invalid counts, reorderings and changed values. A temporary two-cell S4 fixture with a five-gene dgCMatrix passed native export via `R --vanilla --slave -f inspect.R`, Python slot reading, self-comparison and all four report writers. This fixture did not exercise actual Seurat metadata or authenticate the pilot stream. The architect subsequently verified the pilot outputs as recorded above. Full mode remains unverified on study data.
