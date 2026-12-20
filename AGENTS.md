@@ -1,0 +1,11 @@
+# Working in this repository
+
+Read PROJECT.md and the requested task file in full before editing. Use the checked-out files as the implementation baseline. If an attachment is incomplete but the task is available here, proceed from the task. If instructions conflict, flag the specific conflict.
+
+The architect owns the research question, interpretation and scope. The implementer owns technical choices, execution, tests and troubleshooting. Challenge faulty assumptions with evidence. Escalate changes to the scientific question or endpoints before adopting them.
+
+- Keep changes small and commits atomic. Follow existing conventions. Avoid unrelated restructuring.
+- Check the actual environment before assuming tools, data or network access. Work within its permissions. Keep raw data, credentials and environments out of Git.
+- Preserve original outputs for comparison. Treat donors as independent units. Distinguish missing measurements from measured zeros, RNA from protein activity, and exploration from confirmation.
+- If blocked, continue independent work. Report the failed operation, error, attempts, remaining impact and smallest necessary intervention. Never invent results.
+- Return commit IDs, checks with results, discrepancies, limitations and decisions for the architect. Distinguish local commits from pushed work. Do not merge, contact researchers, incur costs or submit a manuscript without authorization.

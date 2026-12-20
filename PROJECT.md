@@ -1,0 +1,7 @@
+# Research context
+
+We are studying where human cells express PDE5A and related signaling genes across trigeminal ganglia, dura and erectile tissue. The motivation is headache after PDE5 inhibition. The pilot datasets lack paired drug exposure and headache outcomes. They can inform hypotheses about cellular pathways but cannot identify the cause of a headache.
+
+Read README.md for the latest pilot interpretation, PILOT.md for initial results and PLAN.md for exploratory methods. The three sources are GEO GSE197289 (human trigeminal nuclei), GEO GSE206528 (erectile tissue cells) and Zenodo 6473604 (non-immune dura object). Assays, collection conditions and donor populations differ. Avoid direct comparisons of raw detection percentages between studies.
+
+The initial dura reader uses only a serialized prefix. Assay identity, sample-specific filtering and interpretation of missing detections remain open. Validating those assumptions takes priority over new biological claims. Update this context when evidence changes, preserving the original pilot record.
