@@ -39,11 +39,111 @@ def load():
             if hashlib.file_digest(stream, "md5").hexdigest() != digest:
                 raise ValueError(f"Checksum mismatch for {path}")
     expected = pd.read_csv("coverage.csv", index_col="prefix").cells.to_dict()
+    if sum(expected.values()) != 12037:
+        raise ValueError("Unexpected final population size")
+    return read_inputs(RDS, ARCHIVE, expected)
+
+
+def read_inputs(rds, archive, expected):
     with tempfile.TemporaryDirectory(dir="data") as tmp:
         root = Path(tmp)
         annotations = root / "annotations.csv"
         subprocess.run(["R", "--vanilla", "--slave", "-f", "annotations.R",
-                        "--args", RDS, annotations], check=True)
+                        "--args", rds, annotations], check=True)
         meta = pd.read_csv(annotations, keep_default_na=False)
-        extract(ARCHIVE, root)
+        extract(archive, root)
         return measurements(root, meta, expected)
+
+
+def inventory(data):
+    grid = pd.MultiIndex.from_product(
+        [sorted(data["sample"].unique()), sorted(data.label.unique())],
+        names=["sample", "label"])
+    rows = []
+    for cutoff in (1, 2):
+        d = data.assign(positive=data.pde5a >= cutoff)
+        stats = d.groupby(["sample", "label"]).positive.agg(N="size", positive="sum")
+        stats = stats.reindex(grid, fill_value=0).reset_index()
+        stats["fraction"] = stats.positive / stats.N
+        stats["majority"] = 2 * stats.N > stats.groupby("label").N.transform("sum")
+        rows.append(stats.assign(cutoff=cutoff))
+    return pd.concat(rows, ignore_index=True)
+
+
+def pair_support(part, pair, bins):
+    d = part[part.label.isin(pair)].copy()
+    if bins:
+        d["bin"] = pd.qcut(d.depth, bins, labels=False, duplicates="drop")
+        limits = d.groupby("label").depth.agg(["min", "max"])
+        d = d[d.depth.between(limits["min"].max(), limits["max"].min())]
+    else:
+        d["bin"] = 0
+    strata = d.groupby(["bin", "label"])
+    counts = strata.size().unstack("label").reindex(columns=pair).fillna(0)
+    weights = counts.min(axis=1)
+    weights = weights[weights > 0]
+    sizes = counts.loc[weights.index].sum()
+    support = dict(bins=bins, shared_bins=len(weights), support=int(weights.sum()),
+                   retained_a=int(sizes.iloc[0]), retained_b=int(sizes.iloc[1]))
+    for cutoff in (1, 2):
+        if len(weights):
+            rates = strata.pde5a.agg(lambda x: (x >= cutoff).mean()).unstack("label")
+            a, b = np.average(rates.loc[weights.index, list(pair)], axis=0, weights=weights)
+        else:
+            a = b = np.nan
+        yield dict(**support, cutoff=cutoff, fraction_a=a, fraction_b=b,
+                   difference_pp=100 * (a - b))
+
+
+def contrasts(data, primary):
+    rows = []
+    for a, b in combinations(primary, 2):
+        for sample, part in data.groupby("sample"):
+            for bins in (0, 10, 5, 20):
+                for row in pair_support(part, (a, b), bins):
+                    rows.append(dict(sample=sample, a=a, b=b, **row))
+    pairs = pd.DataFrame(rows)
+    keys = ["a", "b", "bins", "cutoff"]
+    summaries = []
+    for key, block in pairs.groupby(keys):
+        bins = key[2]
+        for floor in (10, 30, 50):
+            ok = (block.support >= floor) & (block.shared_bins >= (2 if bins else 1))
+            record = dict(zip(keys, key), floor=floor, eligible=ok.all(),
+                          failed_samples=" ".join(block.loc[~ok, "sample"]))
+            record.update(mean_a=np.nan, mean_b=np.nan, mean_pp=np.nan,
+                          loo_min_pp=np.nan, loo_max_pp=np.nan)
+            if ok.all():
+                diff = block.difference_pp
+                record.update(mean_a=block.fraction_a.mean(), mean_b=block.fraction_b.mean(),
+                              mean_pp=diff.mean())
+                if len(diff) >= 3:
+                    loo = (diff.sum() - diff) / (len(diff) - 1)
+                    record.update(loo_min_pp=loo.min(), loo_max_pp=loo.max())
+            summaries.append(record)
+    # Keep support for stopped sensitivities, suppress estimates for the entire pair.
+    summary = pd.DataFrame(summaries)
+    pairs = pairs.merge(summary[summary.floor == 10][keys + ["eligible"]], on=keys)
+    pairs.loc[~pairs.eligible, ["fraction_a", "fraction_b", "difference_pp"]] = np.nan
+    return pairs, summary
+
+
+def report(data, out, primary=PRIMARY):
+    labels = data.label.unique()
+    primary = [label for name in primary for label in labels if name.casefold() == label.casefold()]
+    if len(primary) != 3 or len(set(primary)) != 3:
+        raise ValueError(f"Expected three primary labels. Available: {sorted(data.label.unique())}")
+    stats = inventory(data)
+    stats["primary"] = stats.label.isin(primary)
+    means = stats.groupby(["primary", "label", "cutoff"]).agg(
+        pooled_N=("N", "sum"), samples_present=("fraction", "count"),
+        mean_fraction=("fraction", "mean"))
+    pairs, summary = contrasts(data, primary)
+    out.mkdir(parents=True)
+    for name, frame in [("primary", stats[stats.primary]), ("secondary", stats[~stats.primary]),
+                        ("means", means.reset_index()), ("pairs", pairs), ("summary", summary)]:
+        frame.to_csv(out / f"{name}.csv", index=False, na_rep="NA")
+
+
+if __name__ == "__main__":
+    report(load(), Path(sys.argv[1]), tuple(sys.argv[2:]) or PRIMARY)
