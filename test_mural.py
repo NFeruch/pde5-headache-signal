@@ -38,3 +38,21 @@ class ProfileTest(unittest.TestCase):
         self.assertEqual(stats.N.sum(), 4)
         self.assertEqual(len(markers), 6 * len(MARKERS))
         self.assertTrue(summary.dominated.all())
+
+    def test_supported_diagnostics_and_coupling(self):
+        from mural import MARKERS, classify, comparisons
+        rows = []
+        for sample, n in [("a", 20), ("b", 5)]:
+            for high in [0, 1]:
+                for i in range(n):
+                    rows.append(dict(sample=sample, depth=20+i, pde5a=high,
+                                     MYH11=high, CNN1=high))
+        d = pd.DataFrame(rows).reindex(columns=["sample", "depth", "pde5a"] + MARKERS, fill_value=0)
+        diagnostic, summary = comparisons(classify(d))
+        self.assertFalse(summary.eligible.any())
+        self.assertTrue(summary.mean_pp.isna().all())
+        ten = diagnostic.query("panel == 'score' and cutoff == 1 and floor == 10 and bins == 10")
+        self.assertTrue(ten.query("sample == 'b'").difference_pp.isna().all())
+        a = ten.query("sample == 'a'").set_index("depth_basis")
+        self.assertEqual(a.loc["total", "difference_pp"], 100)
+        self.assertLess(a.loc["excluded", "support"], a.loc["total", "support"])

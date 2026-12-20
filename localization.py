@@ -97,7 +97,7 @@ def pair_support(part, pair, bins):
                    difference_pp=100 * (a - b))
 
 
-def contrasts(data, primary):
+def contrasts(data, primary, diagnostics=False):
     rows = []
     for a, b in combinations(primary, 2):
         for sample, part in data.groupby("sample"):
@@ -107,6 +107,7 @@ def contrasts(data, primary):
     pairs = pd.DataFrame(rows)
     keys = ["a", "b", "bins", "cutoff"]
     summaries = []
+    individual = []
     for key, block in pairs.groupby(keys):
         bins = key[2]
         for floor in (10, 30, 50):
@@ -123,8 +124,14 @@ def contrasts(data, primary):
                     loo = (diff.sum() - diff) / (len(diff) - 1)
                     record.update(loo_min_pp=loo.min(), loo_max_pp=loo.max())
             summaries.append(record)
+            if diagnostics:
+                diagnostic = block.assign(floor=floor, supported=ok, group_eligible=ok.all())
+                diagnostic.loc[~ok, ["fraction_a", "fraction_b", "difference_pp"]] = np.nan
+                individual.append(diagnostic)
     # Keep support for stopped sensitivities, suppress estimates for the entire pair.
     summary = pd.DataFrame(summaries)
+    if diagnostics:
+        return pd.concat(individual, ignore_index=True), summary
     pairs = pairs.merge(summary[summary.floor == 10][keys + ["eligible"]], on=keys)
     pairs.loc[~pairs.eligible, ["fraction_a", "fraction_b", "difference_pp"]] = np.nan
     return pairs, summary

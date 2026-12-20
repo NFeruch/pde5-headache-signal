@@ -106,3 +106,46 @@ def clusters(data, field):
                                   loo_min=loo.min(), loo_max=loo.max()))
     return [frame.rename(columns={field: "cluster"}).assign(field=field)
             for frame in (stats, markers, pd.DataFrame(summaries))]
+
+
+def comparisons(data):
+    panels = {"score": PANEL, "MYH11_CNN1": PANEL[:2], "KCNJ8_ABCC9": ["KCNJ8", "ABCC9"]}
+    samples, summaries = [], []
+    for panel, genes in panels.items():
+        labels = np.where(data[panel] >= 2, "at_least_two", "below_two")
+        reduced = data.depth - data.pde5a - data[genes].sum(axis=1)
+        if reduced.lt(0).any():
+            raise ValueError("Negative residual depth")
+        for basis, depth in [("total", data.depth), ("excluded", reduced)]:
+            pair = data.assign(label=labels, depth=depth)
+            rows, summary = contrasts(pair, ("at_least_two", "below_two"), diagnostics=True)
+            for frame, output in [(rows, samples), (summary, summaries)]:
+                if basis == "excluded":
+                    frame = frame[frame.bins > 0]
+                output.append(frame.assign(panel=panel, depth_basis=basis))
+    return pd.concat(samples), pd.concat(summaries)
+
+
+def report(data, identities, out, label):
+    mural = data[data.label.str.casefold() == label.casefold()]
+    if mural.label.nunique() != 1 or set(mural["sample"]) != set(data["sample"]):
+        raise ValueError(f"Check mural label and sample coverage: {data.label.unique()}")
+    mural = classify(mural)
+    outputs = {"identities": identities,
+               "rgs5": pd.concat([discrepancies(data, "all"), discrepancies(mural, "mural")]),
+               "scores": distribution(mural, "score", range(5)),
+               "membership": distribution(mural, "membership",
+                                          ["both", "MYH11_CNN1", "KCNJ8_ABCC9", "neither"])}
+    for key in ("MYH11_CNN1", "KCNJ8_ABCC9"):
+        outputs[key] = distribution(mural, key, range(3))
+    for key, frames in zip(("clusters", "markers", "cluster_means"),
+                           zip(*(clusters(mural, field) for field in CLUSTERS))):
+        outputs[key] = pd.concat(frames)
+    outputs["diagnostics"], outputs["summary"] = comparisons(mural)
+    out.mkdir(parents=True)
+    for name, frame in outputs.items():
+        frame.to_csv(out / f"{name}.csv", index=False, na_rep="NA")
+
+
+if __name__ == "__main__":
+    report(*read_data(), Path(sys.argv[1]), sys.argv[2] if len(sys.argv) > 2 else "Mural cells")
