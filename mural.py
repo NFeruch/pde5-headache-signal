@@ -17,13 +17,14 @@ MARKERS = PANEL + SECONDARY + list(RGS5)
 
 def resolve(genes):
     ids, symbols = genes[0], genes[1]
+    duplicate = ids.duplicated(False)
     rows = {}
     for marker in ["PDE5A"] + MARKERS:
         match = ids.eq(RGS5[marker]) if marker in RGS5 else symbols.eq(marker)
         if match.sum() != 1:
             raise ValueError(f"Expected one feature for {marker}")
         i = np.flatnonzero(match)[0]
-        if (not ids.iloc[i].startswith("ENSG") or ids.duplicated(False).iloc[i]
+        if (not ids.iloc[i].startswith("ENSG") or duplicate.iloc[i]
                 or (marker == "PDE5A" and ids.iloc[i] != PDE5A)):
             raise ValueError(f"Invalid or ambiguous ID for {marker}")
         rows[marker] = i

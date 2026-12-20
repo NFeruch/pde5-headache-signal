@@ -12,6 +12,8 @@ if (length(args) == 3) {
     x <- obj@assays[["RNA"]]@counts
     stopifnot(sum(rownames(x) == "RGS5") == 1)
     out$final_RGS5 <- as.numeric(x["RGS5", ])
-    out <- cbind(out, m[, c("seurat_clusters", "seurat_clusters_modified")])
+    clusters <- m[, c("seurat_clusters", "seurat_clusters_modified")]
+    stopifnot(!anyNA(clusters))
+    out <- cbind(out, clusters)
 }
 write.csv(out, args[2], row.names = FALSE)

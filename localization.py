@@ -52,7 +52,8 @@ def read_inputs(rds, archive, expected, markers=None):
         annotations = root / "annotations.csv"
         subprocess.run(["R", "--vanilla", "--slave", "-f", "annotations.R",
                         "--args", rds, annotations] + (["clusters"] if markers else []), check=True)
-        meta = pd.read_csv(annotations, keep_default_na=False)
+        meta = pd.read_csv(annotations, keep_default_na=False,
+                           dtype={"seurat_clusters": str, "seurat_clusters_modified": str})
         extract(archive, root)
         return measurements(root, meta, expected, markers)
 
