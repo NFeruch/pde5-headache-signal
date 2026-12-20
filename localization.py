@@ -105,12 +105,15 @@ def contrasts(data, primary, diagnostics=False):
             for bins in (0, 10, 5, 20):
                 for row in pair_support(part, (a, b), bins):
                     rows.append(dict(sample=sample, a=a, b=b, **row))
-    pairs = pd.DataFrame(rows)
-    keys = ["a", "b", "bins", "cutoff"]
+    return summarize_contrasts(pd.DataFrame(rows), diagnostics)
+
+
+def summarize_contrasts(pairs, diagnostics, extra_keys=()):
+    keys = ["a", "b", "bins", "cutoff", *extra_keys]
     summaries = []
     individual = []
     for key, block in pairs.groupby(keys):
-        bins = key[2]
+        bins = block.bins.iloc[0]
         for floor in (10, 30, 50):
             ok = (block.support >= floor) & (block.shared_bins >= (2 if bins else 1))
             record = dict(zip(keys, key), floor=floor, eligible=ok.all(),
