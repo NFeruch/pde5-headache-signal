@@ -2,11 +2,13 @@ import gzip
 import io
 import tarfile
 import unittest
+from unittest.mock import patch
 
 import pandas as pd
 
 from cavernosum import audit, matrix, panel
 from smooth_muscle import report, MFB_FIELDS
+from erectile_localization import report as localization_report
 
 
 class CavernosumTest(unittest.TestCase):
@@ -66,6 +68,18 @@ class CavernosumTest(unittest.TestCase):
         genes = tables["markers"]
         self.assertEqual(genes.loc[(genes.view == "strict") & (genes.population == "CC SMC")
                                    & (genes.gene == "DES"), "detected"].item(), 1)
+
+    def test_localization_archive(self):
+        pilot = pd.DataFrame(dict(sample=["GSM1"], gene=["PDE5A"], detected=[0]))
+        with patch("erectile_localization.pd.read_csv", return_value=pilot):
+            tables = self.run_archive(analyze=localization_report)
+            self.assertEqual(tables["checks"].unmatched.item(), 1)
+            rows = tables["inventory"]
+            self.assertEqual(rows.loc[rows.view == "strict", "N"].sum(), 2)
+            self.assertTrue(tables["summary"].mean_pp.isna().all())
+            pilot["detected"] = 1
+            with self.assertRaisesRegex(ValueError, "pilot detection mismatch"):
+                self.run_archive(analyze=localization_report)
 
     def test_reconciliation(self):
         for args in (dict(total=3), dict(copies=0), dict(copies=2)):
