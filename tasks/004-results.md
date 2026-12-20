@@ -1,5 +1,15 @@
 # Task 004 — Dura measurement recovery
 
+## Architect verification — passed
+
+The architect ran unmodified recovery.py at 2e7ef37 against both verified publisher files with Python 3.12.16, pinned dependencies and standalone 7za 25.01 exposed as 7z. All 15 tests passed normally and under -O. All 12,037 cells matched. All seven sample targets agreed. PDE5A fell from 308 to 170 detections, with 138 losses, no gains and no altered positives.
+
+Across gene-sample vectors the architect reported 72,764 exact positive, 17,435 completely lost, 731 uninformative shared and zero discordant vectors. Each sample had 23 unmapped final features. Minimum visible prevalence was 100 in every sample, yet 263 exceptions to retention at ≥100 and a highest lost prevalence of 118 rule out that simple deterministic rule. The precise implementation remains unknown.
+
+No verification ZIP accompanied the handoff. These results come from the architect. No aggregate CSVs were reconstructed.
+
+## Earlier implementation environment
+
 **Independent study audit blocked by acquisition.** Zenodo returned HTTP 403 for range requests for both study files, citing unusual network traffic. Retrying the ZIP outside the sandbox also returned 403. Neither file was cached. The smallest intervention is to supply the original ZIP and the first 128 MiB of the final RDS (or the full RDS) in data/.
 
 ## Evidence available
