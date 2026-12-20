@@ -4,3 +4,4 @@ data/
 *.rds
 __pycache__/
 .venv/
+runs/

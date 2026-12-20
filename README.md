@@ -8,7 +8,21 @@ Among 1,108 PDE5A-positive neuronal nuclei, 1,022 also had PRKG1. Grouping by do
 The first sparse counts object in Zenodo 6473604 Final_CD45_neg_Dura.rds has 12,037 columns. All 170 PDE5A detections occur in MEN05 and MEN08. MYH11 and KCNJ8 are also confined to those prefixes. Other prefixes contain thousands of detected genes. Cell composition or sample-specific filtering could explain zeros. Do not assume each prefix had the same genes available. Verify assay identity, original feature lists and sample labels before biological interpretation.
 
 ## Reproduce
-Follow PILOT.md, then run python dura.py. The downloader requests only the first 128 MiB of the Zenodo file, enough for the complete first matrix. The script checks the decompressed matrix prefix against our local fingerprint, not the publisher's full-file checksum. It reconstructs an R serialization stream for that object using the original header and validates sparse structure and unique column labels. This is a file-specific pilot reader. Prefixes are barcode groups, not independently verified donors. No direct cross-tissue comparisons.
+Use Linux with Python 3.12, Bash, curl and GNU coreutils. From the repository root in a fresh checkout run
+
+    python3.12 -m venv .venv
+    source .venv/bin/activate
+    python -m pip install -r requirements.txt
+    python -O -m unittest -v
+    bash reproduce.sh full
+
+Full mode requires R and Matrix. It checks the publisher MD5 before native loading, checks a separate 128 MiB extract against the pilot SHA-256, records assay and metadata summaries in inspection.txt, then compares the prefix against RNA counts by gene, barcode and value. It expects a legacy Seurat RNA assay with a dgCMatrix counts slot. Review the inspection output before interpreting labels. If the layout differs, investigate before changing the reader.
+
+Use `bash reproduce.sh geo` for GEO alone or `bash reproduce.sh pilot` for GEO plus the range request. Pilot mode checks the downloaded SHA-256 and a local fingerprint of the embedded matrix before reconstructing its R stream. It cannot verify the complete object, assay or donors. See [task 001 verification](tasks/001-results.md).
+
+Full mode uses flock (util-linux). Rerun `bash fetch.sh full` to resume an interrupted transfer from `data/Final_CD45_neg_Dura.rds.part`. Only a matching publisher MD5 permits publication. If the checksum fails or the server refuses ranges, move the partial file aside to restart.
+
+Inputs are cached in data/. A checksum failure stops the run and preserves the existing file. Move a bad cache entry aside before retrying. Each run writes to a fresh directory under runs/ and compares generated tables byte for byte with the committed CSVs. Direct scripts refuse to replace CSVs. PILOT.md preserves the original procedure.
 
 Source https://zenodo.org/records/6473604. AI-assisted, unpublished, no independent review.
 
