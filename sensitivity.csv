@@ -1,0 +1,7 @@
+class,donor,N,PDE5A_2,PRKG1_2,both_2
+neuron,1,1946,299,1081,287
+neuron,2,1785,226,908,213
+neuron,3,142,13,76,13
+non-neuron,1,13287,2140,3001,736
+non-neuron,2,16680,2468,3514,774
+non-neuron,3,4188,797,912,178
