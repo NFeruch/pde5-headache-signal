@@ -20,6 +20,8 @@ Full mode requires R and Matrix. It checks the publisher MD5 before native loadi
 
 Use `bash reproduce.sh geo` for GEO alone or `bash reproduce.sh pilot` for GEO plus the range request. Pilot mode checks the downloaded SHA-256 and a local fingerprint of the embedded matrix before reconstructing its R stream. It cannot verify the complete object, assay or donors. See [task 001 verification](tasks/001-results.md).
 
+Full mode uses flock (util-linux). Rerun `bash fetch.sh full` to resume an interrupted transfer from `data/Final_CD45_neg_Dura.rds.part`. Only a matching publisher MD5 permits publication. If the checksum fails or the server refuses ranges, move the partial file aside to restart.
+
 Inputs are cached in data/. A checksum failure stops the run and preserves the existing file. Move a bad cache entry aside before retrying. Each run writes to a fresh directory under runs/ and compares generated tables byte for byte with the committed CSVs. Direct scripts refuse to replace CSVs. PILOT.md preserves the original procedure.
 
 Source https://zenodo.org/records/6473604. AI-assisted, unpublished, no independent review.

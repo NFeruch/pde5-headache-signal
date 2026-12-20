@@ -7,6 +7,9 @@ fetch() (
     file=$1
     shift
     if [ "$file" = data/Final_CD45_neg_Dura.rds ]; then
+        # Serialize access to the shared partial file through publication.
+        exec 9<data
+        flock 9
         check=md5sum
         digest=63fc74ba2d15ab1ac9cd9b6ada022833
     else
@@ -19,11 +22,18 @@ fetch() (
         verify "$file"
         exit
     fi
-    tmp=$(mktemp data/.download.XXXXXXXX)
-    trap 'rm -f "$tmp"' EXIT
-    curl -fsSL --retry 2 -o "$tmp" "$@"
+    if [ "$check" = md5sum ]; then
+        tmp=$file.part
+        test ! -L "$tmp"
+        curl -fsSL --retry 2 -o "$tmp" -C - "$@"
+    else
+        tmp=$(mktemp data/.download.XXXXXXXX)
+        trap 'rm -f "$tmp"' EXIT
+        curl -fsSL --retry 2 -o "$tmp" "$@"
+    fi
     verify "$tmp"
     ln -T "$tmp" "$file"
+    if [ "$check" = md5sum ]; then rm -f "$tmp"; fi
 )
 
 case ${1:-pilot} in
