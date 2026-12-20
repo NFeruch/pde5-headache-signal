@@ -14,7 +14,8 @@ from geo_qc import author_metadata, cells, unique
 from mural import PANEL
 
 
-def matrix(stream):
+def matrix(stream, markers=()):
+    hits = {}
     rows = csv.reader(stream, strict=True)
     ids = unique(next(rows)[1:])
     if not len(ids) or (ids.str.strip() == "").any():
@@ -34,9 +35,11 @@ def matrix(stream):
         values = np.asarray(tokens, dtype=np.int64)
         depth += values
         detected += values > 0
+        if gene in markers:
+            hits[gene] = values > 0
         peak = max(peak, values.max())
         genes.append(gene)
-    return pd.DataFrame(dict(depth=depth, features=detected), index=ids), unique(genes), peak
+    return pd.DataFrame(dict(depth=depth, features=detected, **hits), index=ids), unique(genes), peak
 
 
 def panel(genes):
@@ -61,8 +64,8 @@ def annotations(meta):
             yield field, distinct, None, len(labels), values.isna().sum()
 
 
-def audit(archive, meta, baseline, sizes):
-    samples, features, labels = [], [], []
+def validated_samples(archive, meta, baseline, sizes, markers=()):
+    matched = 0
     remaining = set(baseline["sample"])
     for member in archive:
         gsm, name = member.name.split("_", 1)
@@ -74,7 +77,7 @@ def audit(archive, meta, baseline, sizes):
         if title != ref.title.unique().item():
             raise ValueError(f"{gsm}: title mismatch")
         with gzip.open(archive.extractfile(member), "rt", newline="") as stream:
-            d, genes, peak = matrix(stream)
+            d, genes, peak = matrix(stream, markers)
         if len(genes) != sizes[gsm] or len(d) != ref.N.sum():
             raise ValueError(f"{gsm}: unexpected gene by cell dimensions")
         subset = meta[meta.sample2 == title]
@@ -87,13 +90,21 @@ def audit(archive, meta, baseline, sizes):
         counts = joined.cellID.fillna("unresolved").value_counts()
         if counts.to_dict() != ref.set_index("cellID").N.to_dict():
             raise ValueError(f"{gsm}: annotation inventory changed")
+        matched += len(subset)
+        yield joined, subset, genes, peak
+    if remaining or matched != len(meta):
+        raise ValueError("Incomplete matrix or metadata inventory")
+
+
+def audit(archive, meta, baseline, sizes):
+    samples, features, labels = [], [], []
+    for d, subset, genes, peak in validated_samples(archive, meta, baseline, sizes):
+        gsm, donor, group = d.iloc[0][["sample", "donor", "group"]]
         samples.append((gsm, donor, group, len(genes), len(d), len(subset),
                         len(d) - len(subset), d.features.sum(), peak,
                         d.depth.min(), d.depth.max(), d.features.min(), d.features.max()))
         features.extend((gsm, *row) for row in panel(genes))
         labels.extend((gsm, *row) for row in annotations(subset))
-    if remaining or sum(row[5] for row in samples) != len(meta):
-        raise ValueError("Incomplete matrix or metadata inventory")
     return {
         "samples": pd.DataFrame(samples, columns=(
             "sample donor group rows cells matched unmatched nonzero_entries max_entry "
@@ -103,7 +114,7 @@ def audit(archive, meta, baseline, sizes):
     }
 
 
-def main(out):
+def run(out, report):
     path = Path("data/cc.tar")
     with path.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
@@ -112,11 +123,11 @@ def main(out):
     ref = pd.read_csv("qc/results/scRNA.csv")
     sizes = pd.read_csv("qc/results/features.csv", index_col="sample").rows
     with tarfile.open(path) as archive:
-        tables = audit(archive, author_metadata(), ref, sizes)
+        tables = report(archive, author_metadata(), ref, sizes)
     out.mkdir(parents=True)
     for name, table in tables.items():
         table.to_csv(out / f"{name}.csv", index=False)
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]))
+    run(Path(sys.argv[1]), audit)
