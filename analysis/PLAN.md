@@ -1,0 +1,15 @@
+# Exploratory plan frozen 2026-12-19
+
+This freeze follows inspection. The pilot already reports TG donor and cellID detections, 1,108 PDE5A-positive neuronal nuclei with 1,022 joint PRKG1 detections versus 992.65 expected, stricter cutoffs and alternate bin counts. Erectile sample totals include 19,256 PDE5A detections. Task 002 revealed label sizes, unequal depth, sparse third-donor subtypes, dominant contributors and 253 unmatched cells. The architect verified the dura RNA matrix and reported label counts and 170 detections confined to MEN05 and MEN08. None is independent confirmation.
+
+## Task 004 after review
+
+Within each donor estimate PDE5A detection at ≥1 raw count and repeat at ≥2. Divide by all observations of that author label in that donor and assay, including measured zeros. Report numerator, denominator and fraction. Contrast PEP minus NF in TG nuclei and SMC minus EC in erectile cells as paired percentage-point differences separately in Normal, non-DM and DMED. Use whole-sample fractions including unresolved cells for sensitivity only. Never reassign unmatched cells. A missing feature or empty denominator gives no estimate. Preserve raw symbols and accept exactly one row per gene, stopping on ambiguous aliases.
+
+Require both labels in every group donor at ≥10 observations each, repeating at 30 and 50. These are reporting floors only. Require eligibility in every relevant group before any across-group comparison. Show every donor, flag strict majorities of label totals, and show pooled denominators only for context. Use equal-donor means and the range of means omitting one donor at a time for groups of at least three. Show both DMED donors individually without group inference. Suppress incomplete group contrasts and retain the inventory.
+
+For depth sensitivity form pooled within-donor pair deciles of total RNA with tied edges collapsed. Restrict to intersecting observed depth ranges and bins containing both labels. Weight both sets of bin fractions by the same normalized minima of the two bin sizes. Report retained counts. Stop this sensitivity if fewer than two shared bins or summed minima below the applicable floor in any donor. Do not substitute unadjusted results.
+
+For each label and donor, compare joint detection (each gene meeting the same cutoff) with the sum of PDE5A-positive times PRKG1-positive counts divided by bin size within each author subtype and donor depth bin. Use donor-wide deciles within the analysis population before crossing with label and available nested author subtype. Repeat with five and twenty bins. Report observed and expected counts and their difference divided by label N. Flag fixed margins and suppress interpretation if no stratum permits variation.
+
+Keep dura descriptive by original Sample, without external ID mapping. Use mural, fibroblast and endothelial labels primarily and include putative tumor and immune overlap in an all-label sensitivity table. Never infer from the two positive samples alone. No cross-assay fold changes, cell-level tests, causal claims or protein activity inference.
