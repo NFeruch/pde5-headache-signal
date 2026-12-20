@@ -14,7 +14,7 @@ from geo_qc import author_metadata, cells, unique
 from mural import PANEL
 
 
-def matrix(stream, markers=()):
+def matrix(stream, markers=(), *, counts=()):
     hits = {}
     rows = csv.reader(stream, strict=True)
     ids = unique(next(rows)[1:])
@@ -37,6 +37,8 @@ def matrix(stream, markers=()):
         detected += values > 0
         if gene in markers:
             hits[gene] = values > 0
+        if gene in counts:
+            hits[gene] = values
         peak = max(peak, values.max())
         genes.append(gene)
     return pd.DataFrame(dict(depth=depth, features=detected, **hits), index=ids), unique(genes), peak
@@ -64,7 +66,7 @@ def annotations(meta):
             yield field, distinct, None, len(labels), values.isna().sum()
 
 
-def validated_samples(archive, meta, baseline, sizes, markers=()):
+def validated_samples(archive, meta, baseline, sizes, markers=(), *, counts=()):
     matched = 0
     remaining = set(baseline["sample"])
     for member in archive:
@@ -77,7 +79,7 @@ def validated_samples(archive, meta, baseline, sizes, markers=()):
         if title != ref.title.unique().item():
             raise ValueError(f"{gsm}: title mismatch")
         with gzip.open(archive.extractfile(member), "rt", newline="") as stream:
-            d, genes, peak = matrix(stream, markers)
+            d, genes, peak = matrix(stream, markers, counts=counts)
         if len(genes) != sizes[gsm] or len(d) != ref.N.sum():
             raise ValueError(f"{gsm}: unexpected gene by cell dimensions")
         subset = meta[meta.sample2 == title]
@@ -87,8 +89,8 @@ def validated_samples(archive, meta, baseline, sizes, markers=()):
             raise ValueError(f"{gsm}: clinical identity mismatch")
         if joined.depth_mismatch.any() or joined.features_mismatch.any():
             raise ValueError(f"{gsm}: author RNA totals or feature counts disagree")
-        counts = joined.cellID.fillna("unresolved").value_counts()
-        if counts.to_dict() != ref.set_index("cellID").N.to_dict():
+        frequencies = joined.cellID.fillna("unresolved").value_counts()
+        if frequencies.to_dict() != ref.set_index("cellID").N.to_dict():
             raise ValueError(f"{gsm}: annotation inventory changed")
         matched += len(subset)
         yield joined, subset, genes, peak
