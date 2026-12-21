@@ -100,10 +100,9 @@ def excess_summaries(rows):
     return pd.concat(individual, ignore_index=True), pd.DataFrame(summaries)
 
 
-def report(archive, meta, baseline, sizes):
+def codetection_samples(archive, meta, baseline, sizes):
     pilot = pd.read_csv("erectile.csv")
     expected = pilot[pilot.gene == "PDE5A"].set_index("sample").detected
-    checks, stats, pairs, residuals = [], [], [], []
     for d, subset, genes, _ in validated_samples(archive, meta, baseline, sizes, counts=GENES):
         key = d.iloc[0][KEY].to_dict()
         for gene in GENES:
@@ -112,12 +111,19 @@ def report(archive, meta, baseline, sizes):
         positive = int(d.PDE5A.ge(1).sum())
         if positive != expected[key["sample"]]:
             raise ValueError(f"{key['sample']}: PDE5A pilot detection mismatch")
-        checks.append(dict(**key, pde5a_symbol="PDE5A", prkg1_symbol="PRKG1", cells=len(d),
-                           matched=len(subset), unmatched=len(d) - len(subset),
-                           pde5a=positive, prkg1=int(d.PRKG1.ge(1).sum())))
+        checks = dict(**key, pde5a_symbol="PDE5A", prkg1_symbol="PRKG1", cells=len(d),
+                      matched=len(subset), unmatched=len(d) - len(subset),
+                      pde5a=positive, prkg1=int(d.PRKG1.ge(1).sum()))
         d["matched"] = d.index.isin(subset.index)
         d["joint"] = d[GENES].min(axis=1)
         d["excluded"] = d[GENES].sum(axis=1)
+        yield d, key, checks
+
+
+def report(archive, meta, baseline, sizes):
+    checks, stats, pairs, residuals = [], [], [], []
+    for d, key, check in codetection_samples(archive, meta, baseline, sizes):
+        checks.append(check)
         parts = {}
         columns = ["depth", "joint", "excluded", *GENES]
         for view, label, mask in populations(d):
