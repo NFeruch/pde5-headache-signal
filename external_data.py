@@ -14,6 +14,7 @@ from urllib.request import urlopen
 import numpy as np
 import pandas as pd
 import rdata
+from rdata.parser._xdr import ParserXDR
 from scipy.sparse import csc_matrix
 
 from geo_qc import unique
@@ -151,14 +152,50 @@ def tenx(root, bundle):
     return cells, [x[1] for x in features], shape, entries, zeros
 
 
+class StreamingXDR(ParserXDR):
+    """Use pinned rdata's object parser with bounded reads for numeric slots."""
+
+    def __init__(self, stream):
+        super().__init__(memoryview(b""), expand_altrep=True,
+                         altrep_constructor_dict=rdata.parser.DEFAULT_ALTREP_MAP)
+        self.file = stream
+
+    def _parse_array_values(self, dtype, length):
+        if length < 0:
+            raise ValueError("Unsupported XDR vector length")
+        if length < 1024:
+            return super()._parse_array_values(dtype, length)
+        values = np.empty(length, dtype=dtype)
+        buf = memoryview(values).cast("B")
+        offset = 0
+        while offset < len(buf):
+            size = self.file.readinto(buf[offset:offset + 1024 * 1024])
+            if not size:
+                raise ValueError("Truncated XDR vector")
+            offset += size
+        if not np.dtype(dtype).newbyteorder(">").isnative:
+            values.byteswap(inplace=True)
+        return values
+
+
 def sparse_rds(path, expected):
-    obj = rdata.read_rds(path, constructor_dict=R_CONSTRUCTORS)
+    with gzip.open(path, "rb") as outer, gzip.open(outer, "rb") as stream:
+        if stream.read(2) != b"X\n":
+            raise ValueError("Expected double-gzip XDR serialization")
+        parsed = StreamingXDR(stream).parse_all()
+        if parsed.object.info.type != rdata.parser.RObjectType.S4 or stream.read(1):
+            raise ValueError("Expected a single XDR S4 object")
+        obj = rdata.conversion.convert(parsed, constructor_dict=R_CONSTRUCTORS)
     if list(getattr(obj, "class", ())) != ["dgCMatrix"] or not all(
         hasattr(obj, slot) for slot in ("x", "i", "p", "Dim", "Dimnames")
     ):
         raise ValueError("Expected an R dgCMatrix with dimensions and names")
     if obj.Dimnames is None or len(obj.Dimnames) != 2 or any(x is None for x in obj.Dimnames):
         raise ValueError("Missing R sparse matrix dimension names")
+    for slot in (obj.Dim, obj.i, obj.p, obj.x):
+        if (slot.ndim != 1 or np.ma.is_masked(slot)
+                or slot.dtype != (np.float64 if slot is obj.x else np.int32)):
+            raise ValueError("Invalid dgCMatrix slot type or missing value")
     rows, cells = map(identifiers, obj.Dimnames)
     shape = tuple(map(int, obj.Dim))
     check_shape(shape, rows, cells, expected)

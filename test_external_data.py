@@ -15,7 +15,7 @@ import rdata
 from rdata.conversion.to_r import build_r_object, DEFAULT_CLASS_MAP
 from rdata.parser import RObjectType
 
-from external_data import REGISTRY, artifacts, audit_join, fetch, receipt, sparse_rds, validate
+from external_data import R_CONSTRUCTORS, REGISTRY, artifacts, audit_join, fetch, receipt, sparse_rds, validate
 
 
 def tenx_fixture(root, entries, shape="3 2", barcodes="a\nb\n"):
@@ -41,15 +41,16 @@ def tenx_fixture(root, entries, shape="3 2", barcodes="a\nb\n"):
     return dict(access="public", source_ids={"sample": "GSM-test"}, bundles={"sample": bundle})
 
 
-def write_sparse(path, values=(1, 2, 0), indices=(0, 1, 1)):
+def write_sparse(path, values=(1, 2, 0), indices=(0, 1, 1), columns=2):
     def constructor(slots, converter):
         attrs = converter.convert_to_r_attributes(vars(slots))
         # The writer supports the NILVALUE payload and attribute list shared by S4.
         return build_r_object(RObjectType.NILVALUE, is_object=True, attributes=attrs)
 
     slots = SimpleNamespace(x=np.array(values, dtype=float), i=np.array(indices, dtype=np.int32),
-                            p=np.array([0, 2, 3], dtype=np.int32), Dim=np.array([2, 2], dtype=np.int32),
-                            Dimnames=[np.array(["PDE5A", "MYH11"]), np.array(["a", "b"])],
+                            p=np.arange(columns + 1, dtype=np.int32) * 2 if columns != 2 else np.array([0, 2, 3], dtype=np.int32),
+                            Dim=np.array([2, columns], dtype=np.int32),
+                            Dimnames=[np.array(["PDE5A", "MYH11"]), np.array(["a", "b"] if columns == 2 else list(map(str, range(columns))))],
                             **{"class": np.array(["dgCMatrix"])})
     classes = dict(DEFAULT_CLASS_MAP)
     classes[SimpleNamespace] = constructor
@@ -95,6 +96,25 @@ class ExternalDataTest(unittest.TestCase):
                 dataset = tenx_fixture(root, entries, shape, barcodes)
                 with self.assertRaisesRegex(ValueError, reason):
                     validate(dataset, root)
+
+    def test_streamed_sparse_matches_standard_reader(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "counts.gz"
+            columns = 1100
+            write_sparse(path, np.arange(2 * columns), np.tile([0, 1], columns), columns)
+            ref = rdata.read_rds(path, constructor_dict=R_CONSTRUCTORS)
+            cells, rows, matrix, zeros = sparse_rds(path, [2, columns])
+            self.assertEqual(matrix.shape, tuple(ref.Dim))
+            for actual, expected in zip((rows, cells, matrix.indices, matrix.indptr, matrix.data),
+                                        (*ref.Dimnames, ref.i, ref.p, ref.x)):
+                np.testing.assert_array_equal(actual, expected)
+            np.testing.assert_array_equal(matrix.sum(axis=0).A1, ref.x.reshape(-1, 2).sum(axis=1))
+            self.assertEqual(zeros, 1)
+            raw = gzip.decompress(gzip.decompress(path.read_bytes()))
+            for bad in (b"B" + raw[1:], raw + b"!", raw[:100]):
+                path.write_bytes(gzip.compress(gzip.compress(bad)))
+                with self.assertRaises(ValueError):
+                    sparse_rds(path, [2, columns])
 
     def test_nested_rds_validation_and_joins(self):
         with tempfile.TemporaryDirectory() as tmp:
