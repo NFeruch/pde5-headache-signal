@@ -73,7 +73,7 @@ def inventory(data):
     return pd.concat(rows, ignore_index=True)
 
 
-def pair_support(part, pair, bins):
+def pair_support(part, pair, bins, count="pde5a"):
     d = part[part.label.isin(pair)].copy()
     if bins:
         d["bin"] = pd.qcut(d.depth, bins, labels=False, duplicates="drop")
@@ -90,7 +90,7 @@ def pair_support(part, pair, bins):
                    retained_a=int(sizes.iloc[0]), retained_b=int(sizes.iloc[1]))
     for cutoff in (1, 2):
         if len(weights):
-            rates = strata.pde5a.agg(lambda x: (x >= cutoff).mean()).unstack("label")
+            rates = strata[count].agg(lambda x: (x >= cutoff).mean()).unstack("label")
             a, b = np.average(rates.loc[weights.index, list(pair)], axis=0, weights=weights)
         else:
             a = b = np.nan
@@ -124,9 +124,7 @@ def summarize_contrasts(pairs, diagnostics, extra_keys=()):
                 diff = block.difference_pp
                 record.update(mean_a=block.fraction_a.mean(), mean_b=block.fraction_b.mean(),
                               mean_pp=diff.mean())
-                if len(diff) >= 3:
-                    loo = (diff.sum() - diff) / (len(diff) - 1)
-                    record.update(loo_min_pp=loo.min(), loo_max_pp=loo.max())
+                record.update(leave_one_out(diff))
             summaries.append(record)
             if diagnostics:
                 diagnostic = block.assign(floor=floor, supported=ok, group_eligible=ok.all())
@@ -139,6 +137,13 @@ def summarize_contrasts(pairs, diagnostics, extra_keys=()):
     pairs = pairs.merge(summary[summary.floor == 10][keys + ["eligible"]], on=keys)
     pairs.loc[~pairs.eligible, ["fraction_a", "fraction_b", "difference_pp"]] = np.nan
     return pairs, summary
+
+
+def leave_one_out(diff):
+    if len(diff) < 3:
+        return dict(loo_min_pp=np.nan, loo_max_pp=np.nan)
+    loo = (diff.sum() - diff) / (len(diff) - 1)
+    return dict(loo_min_pp=loo.min(), loo_max_pp=loo.max())
 
 
 def report(data, out, primary=PRIMARY):

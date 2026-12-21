@@ -25,18 +25,18 @@ def inventory(part):
                    depth_p50=depth.loc[.5], depth_p75=depth.loc[.75])
 
 
-def compare(parts):
+def compare(parts, count="pde5a", excluded="pde5a", excluded_name="excluding_PDE5A"):
     for view in ("strict", "primary"):
         for a, b in PAIRS:
             left = parts[view, a]
             right = parts["broad" if b in ("EC", "FB") else view, b]
             overlap = len(left.index.intersection(right.index))
             pair = pd.concat([left, right], ignore_index=True)
-            for depth, settings in [("total", (0, 10, 5, 20)), ("excluding_PDE5A", (10, 5, 20))]:
-                if depth == "excluding_PDE5A":
-                    pair = pair.assign(depth=pair.depth - pair.pde5a)
+            for depth, settings in [("total", (0, 10, 5, 20)), (excluded_name, (10, 5, 20))]:
+                if depth == excluded_name:
+                    pair = pair.assign(depth=pair.depth - pair[excluded])
                 for bins in settings:
-                    for row in pair_support(pair, (a, b), bins):
+                    for row in pair_support(pair, (a, b), bins, count):
                         yield dict(view=view, a=a, b=b, overlap=overlap, depth=depth, **row)
 
 
@@ -50,7 +50,12 @@ def summaries(stats, pairs):
                         donors_positive=("positive_mean", "count"),
                         positive_mean=("positive_mean", "mean")).reset_index()
 
-    extra = ["group", "view", "depth"]
+    diagnostics, summary = pair_summaries(pairs)
+    return dict(inventory=stats, means=means, pairs=diagnostics, summary=summary)
+
+
+def pair_summaries(pairs, extra=()):
+    extra = ["group", "view", "depth", *extra]
     diagnostics, summary = summarize_contrasts(pairs, True, extra)
     settings = extra + ["a", "b", "bins", "cutoff", "floor"]
     diff = diagnostics.difference_pp
@@ -60,7 +65,7 @@ def summaries(stats, pairs):
         higher=("higher", "sum"), tied=("tied", "sum"), lower=("lower", "sum"))
     summary = summary.join(directions, on=settings, validate="one_to_one")
     summary.loc[~summary.eligible, ["higher", "tied", "lower"]] = pd.NA
-    return dict(inventory=stats, means=means, pairs=diagnostics, summary=summary)
+    return diagnostics, summary
 
 
 def report(archive, meta, baseline, sizes):
