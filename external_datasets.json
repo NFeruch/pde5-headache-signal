@@ -75,7 +75,7 @@
     "publication": "https://doi.org/10.1038/s41586-022-04521-7",
     "repository": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE173731",
     "tissue": "cerebral vasculature",
-    "access": "public GEO and author site",
+    "access": "public",
     "classification": "D",
     "status": "contextual cerebral vascular reference; full matrix qualification pending",
     "bundles": {
