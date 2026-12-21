@@ -212,7 +212,7 @@ class ExternalDataTest(unittest.TestCase):
                 fetch(dataset, root)
                 open_public.assert_called_once_with(asset["url"], timeout=90)
             (root / "asset").write_bytes(b"old")
-            with self.assertRaisesRegex(ValueError, "metadata snapshot"):
+            with self.assertRaisesRegex(ValueError, "artifact snapshot"):
                 fetch(dataset, root)
             (root / "asset").write_bytes(b"longer")
             with self.assertRaisesRegex(ValueError, "byte size"):

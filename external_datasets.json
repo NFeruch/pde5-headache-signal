@@ -5,7 +5,7 @@
     "tissue": "corpus cavernosum",
     "access": "public",
     "classification": "B",
-    "status": "additional DMED donor, annotation qualification pending",
+    "status": "provisional B, structurally valid DMED counts, annotation and platform compatibility unresolved",
     "source_ids": {
       "sample": "GSM8114573",
       "biosample": "SAMN40125969",
@@ -32,7 +32,8 @@
           {
             "name": "GSE259348_RAW.tar",
             "url": "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE259nnn/GSE259348/suppl/GSE259348_RAW.tar",
-            "bytes": 126146560
+            "bytes": 126146560,
+            "observed_sha256": "37a1340278bcabee90f5b372773cd1c545707420b6baf2eb9afab88fbe6b423f"
           }
         ]
       }
@@ -77,7 +78,7 @@
     "tissue": "cerebral vasculature",
     "access": "public",
     "classification": "D",
-    "status": "contextual cerebral vascular reference; full matrix qualification pending",
+    "status": "contextual D, structurally valid counts, biological use on hold for unresolved author QC discrepancies",
     "bundles": {
       "human": {
         "format": "sparse_rds",
@@ -101,7 +102,8 @@
           {
             "name": "GSE173731_brain.BBB.human.counts.rds.gz",
             "url": "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE173nnn/GSE173731/suppl/GSE173731_brain.BBB.human.counts.rds.gz",
-            "bytes": 634982882
+            "bytes": 634982882,
+            "observed_sha256": "702755788ce0a28f2d743176203c8b4703a31ae3427a1194e660993cf416c640"
           },
           {
             "name": "GSE173731_brain.BBB.human.meta.rds.gz",
@@ -139,7 +141,8 @@
           {
             "name": "GSE173731_brain.BBB.humanHD.counts.rds.gz",
             "url": "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE173nnn/GSE173731/suppl/GSE173731_brain.BBB.humanHD.counts.rds.gz",
-            "bytes": 659827278
+            "bytes": 659827278,
+            "observed_sha256": "573ea314a8cf4a0b54b76a4d27f8c97de291e4385811b9545fc2908a9fd35f33"
           },
           {
             "name": "GSE173731_brain.BBB.humanHD.meta.rds.gz",

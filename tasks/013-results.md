@@ -5,16 +5,16 @@ generalization donor and one contextual brain vascular reference. Neither
 is an independent replication of the Normal erectile-tissue finding. Two
 other candidates remain on hold. The implementer inspected public
 repository records, supplementary listings, bounded count-file headers,
-and released annotation and sample metadata. The architect still needs
-to validate the full matrices. See the [dataset registry](../external_datasets.json)
+and released annotation and sample metadata. The architect reported structural validation
+and unresolved brain QC differences below. See the [dataset registry](../external_datasets.json)
 for artifact URLs, byte sizes and observed metadata fingerprints.
 
 | Dataset | Class | Decision |
 |---|---|---|
-| GSE259348 / GSM8114573 | B | One additional DMED donor. Qualify the matrix first. An author barcode map is needed for annotated generalization. |
+| GSE259348 / GSM8114573 | B | One additional DMED donor. Provisional pending platform reconciliation. An author barcode map is needed for annotated generalization. |
 | HRA010374 | E, potential B | Six newly sequenced older ED donors. The three reused controls are excluded. Original count and annotation access remain unresolved. |
 | syn34512705 | E, potential C | Relevant leptomeningeal vascular populations. A data-use agreement is required for bulk and single-nucleus data. |
-| GSE173731 | D | Public cerebral vascular context. Keep surgical and Huntington's/control libraries separate. |
+| GSE173731 | D | Biological use on hold. Keep surgical and Huntington's/control libraries separate. |
 
 Class A is unfilled in this inventory. Neither neurological source is
 a headache-outcome cohort. Keep cerebral vessels, leptomeninges and dura
@@ -145,8 +145,8 @@ than one sequencing platform and the publication includes archived data.
 The GEO deposits are count-labelled sparse RDS exports with separate
 sample metadata. Their prefixes show doubly gzipped R serialization and
 a sparse index slot. The author code creates sparse counts before
-normalization, with sample-prefixed ordinal column IDs. The complete
-GEO count objects, dimnames and UMI scale still need full verification.
+normalization, with sample-prefixed ordinal column IDs. The architect confirmed
+structure and names. Author QC comparability remains unresolved.
 The authors describe feature and cell filtering and distinct normalized
 analyses. A row missing after filtering cannot be interpreted as zero.
 [GEO supplements](https://ftp.ncbi.nlm.nih.gov/geo/series/GSE173nnn/GSE173731/suppl/) ·
@@ -178,35 +178,80 @@ The public endpoints allow anonymous retrieval. Verify provider reuse
 terms before redistributing anything. The article's publication terms
 are separate from dataset terms. [NCBI data policy](https://www.ncbi.nlm.nih.gov/home/about/policies/)
 
-## Architect acquisition and offline validation
+## Architect-reported review of 6f824ae
 
-From the repository root, use Python 3.12 with pinned
-`requirements.txt` and `7z` on PATH for the existing recovery suite.
-The two public downloads use the registry's anonymous endpoints only.
-Allow disk for about 1.4 GB of downloads and enough RAM for multi-GB
-expanded sparse RDS objects. Peak memory for the full real data has
-not been measured. Validation loads the brain count objects one at a
-time.
+The architect reported 60 tests passing in both modes under Python
+3.12.16, 7-Zip 25.01 and the pinned packages. All seven receipts passed,
+including the four prior metadata fingerprints and both archived TSV
+comparisons. The registry records the seven architect-observed SHA-256
+values. These are local fingerprints without publisher certification.
+
+For GSE259348 the independent Matrix Market check confirmed 33,694 ×
+11,667, 33,764,732 nonzeros and 101,464,113 counts, with no empty cells
+or duplicate coordinates. Unique feature IDs coexist with 34 excess
+symbol occurrences. All 15 panel symbols are unique. The Cell Ranger
+version discrepancy and missing author population labels remain open.
+
+The previous brain validator was killed twice, with isolated peak RSS
+8,228,844 KiB. The architect used a temporary reader and independently
+checked both objects by memory-mapped XDR. Both had canonical coordinates,
+integer nonnegative counts, no explicit zeros, unique names, all 15
+panel symbols once, exact metadata linkage and the coverage and overlap
+reported above. The revised streaming path awaits full-data verification.
+
+| Bundle | Features × nuclei | Entries | RNA difference | Feature difference | Median author/deposited RNA | Pearson RNA / features |
+|---|---|---:|---|---|---:|---|
+| human | 33,538 × 171,520 | 250,762,306 | +31 to +7,230 | +13 to +1,314 | 0.88929 | 0.999615 / 0.999666 |
+| humanHD | 31,915 × 88,062 | 260,043,675 | +13 to +5,849 | +10 to +989 | 0.91064 | 0.999572 / 0.999520 |
+
+Deposited minus author totals differed for both metrics in every matched
+row (4,992 and 55,886). Removing genes positive in fewer than three
+columns across each bundle failed to reconcile either. Using deposited
+MT- counts with deposited depth reproduced author percent.mt for 2,894
+and 3,886 rows respectively. With author depth the matches were 865 and
+55,886. The processing cause remains unresolved. Both bundles remain
+ineligible for biological use regardless of structural validation.
+
+## Processing review and revised diagnostics
+
+The [surgical pipeline](https://compbio.mit.edu/scBBB/code/1seurat.processing.R)
+combines filtered 10x matrices by column before saving counts. It then
+uses min.cells 3 and min.features 200, calculates percent.mt and subsets
+cells on detected features and mitochondrial percentage. The validator
+isolates the gene filter on all deposited columns before comparing matched
+cells. It does not refilter the annotation cohort. The [integration script](https://compbio.mit.edu/scBBB/code/2integration.R)
+renames mouse genes and uses variable features. The [HD differential
+expression script](https://compbio.mit.edu/scBBB/code/3multiresolutionDEGs.R)
+starts from an existing vascular object and filters genes within cell
+types for downstream analysis. Neither identifies the exact human feature
+set used for author QC. No extra exclusions were inferred.
+
+For each metric, qc reports signed ranges and medians for all matched
+rows and separately for mismatches, author/deposited ratios and Pearson
+correlation. Empty summaries and undefined correlations are null.
+Ratios and mitochondrial percentages exclude and count zero denominators.
+MT- percentages use deposited mitochondrial counts and each depth in
+turn (relative tolerance 1e-7, absolute 1e-8). Missing MT- rows or an
+absent percent.mt field leave the check null.
+
+## Offline architect rerun
+
+Reuse the original directories and receipts with Python 3.12, pinned
+requirements and 7z on PATH. The reader streams both gzip layers into
+one sparse object at a time via pinned rdata 1.1.0's internal XDR parser.
+Large slots use 1 MiB reads and in-place byte swapping. Allow RAM for
+roughly 3.12 GB of sparse arrays plus parser, metadata and QC overhead.
+Measure peak RSS on the revised head. Keep prior reports intact.
 
     source .venv/bin/activate
     python -m unittest -v
     python -O -m unittest -v
-    python external_data.py fetch GSE259348 data/task013/gse259348
-    python external_data.py fetch GSE173731 data/task013/gse173731
-
-Fetch checks the observed byte sizes, records local SHA-256 and checks
-the four observed metadata and annotation fingerprints before accepting
-them. Anonymous HTTP HEAD requests returned all seven expected byte sizes.
-The local receipt is a repeatability check on the received files.
-A publisher checksum for the count artifacts would be additional evidence.
-Keep the count files and generated reports local. With the receipt,
-the rest runs offline.
-
-    mkdir -p runs/qualification013
     (cd data/task013/gse259348 && sha256sum -c SHA256SUMS)
     (cd data/task013/gse173731 && sha256sum -c SHA256SUMS)
-    python external_data.py validate GSE259348 data/task013/gse259348 > runs/qualification013/gse259348.json
-    python external_data.py validate GSE173731 data/task013/gse173731 > runs/qualification013/gse173731.json
+    mkdir -p runs
+    out=$(mktemp -d runs/qualification013-recheck.XXXXXX)
+    python external_data.py validate GSE259348 data/task013/gse259348 > "$out/gse259348.json"
+    python -c 'import resource, sys, external_data; external_data.main(); print(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss, file=sys.stderr)' validate GSE173731 data/task013/gse173731 > "$out/gse173731.json"
 
 Expected aggregate reports are one DMED bundle and two brain bundles.
 Review file hashes, shapes, count and coordinate validity, precise

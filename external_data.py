@@ -38,7 +38,7 @@ def fingerprint(path, spec):
     with path.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
     if spec.get("observed_sha256", digest) != digest:
-        raise ValueError(f"{path.name}: differs from the recorded public metadata snapshot")
+        raise ValueError(f"{path.name}: differs from the recorded public artifact snapshot")
     return digest
 
 
