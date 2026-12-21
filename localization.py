@@ -73,25 +73,35 @@ def inventory(data):
     return pd.concat(rows, ignore_index=True)
 
 
-def pair_support(part, pair, bins, count="pde5a"):
+def pair_strata(part, pair, bins):
     d = part[part.label.isin(pair)].copy()
+    limits = d.groupby("label").depth.agg(["min", "max"]).reindex(pair)
+    edges = None
     if bins:
-        d["bin"] = pd.qcut(d.depth, bins, labels=False, duplicates="drop")
-        limits = d.groupby("label").depth.agg(["min", "max"])
+        labels, edges = pd.qcut(d.depth, bins, labels=False, duplicates="drop", retbins=True)
+        d["bin"] = labels
         d = d[d.depth.between(limits["min"].max(), limits["max"].min())]
     else:
         d["bin"] = 0
+    counts = d.groupby(["bin", "label"]).size().unstack("label").reindex(columns=pair).fillna(0)
+    return d, counts[counts.gt(0).all(axis=1)], edges, limits
+
+
+def pair_support(part, pair, bins, count="pde5a"):
+    d, counts, _, _ = pair_strata(part, pair, bins)
+    yield from pair_rates(d, counts, bins, count)
+
+
+def pair_rates(d, counts, bins, count):
     strata = d.groupby(["bin", "label"])
-    counts = strata.size().unstack("label").reindex(columns=pair).fillna(0)
     weights = counts.min(axis=1)
-    weights = weights[weights > 0]
-    sizes = counts.loc[weights.index].sum()
+    sizes = counts.sum()
     support = dict(bins=bins, shared_bins=len(weights), support=int(weights.sum()),
                    retained_a=int(sizes.iloc[0]), retained_b=int(sizes.iloc[1]))
     for cutoff in (1, 2):
         if len(weights):
             rates = strata[count].agg(lambda x: (x >= cutoff).mean()).unstack("label")
-            a, b = np.average(rates.loc[weights.index, list(pair)], axis=0, weights=weights)
+            a, b = np.average(rates.loc[weights.index, counts.columns], axis=0, weights=weights)
         else:
             a = b = np.nan
         yield dict(**support, cutoff=cutoff, fraction_a=a, fraction_b=b,
@@ -115,7 +125,7 @@ def summarize_contrasts(pairs, diagnostics, extra_keys=()):
     for key, block in pairs.groupby(keys):
         bins = block.bins.iloc[0]
         for floor in (10, 30, 50):
-            ok = (block.support >= floor) & (block.shared_bins >= (2 if bins else 1))
+            ok = supported_pair(block.support, block.shared_bins, bins, floor)
             record = dict(zip(keys, key), floor=floor, eligible=ok.all(),
                           failed_samples=" ".join(block.loc[~ok, "sample"]))
             record.update(mean_a=np.nan, mean_b=np.nan, mean_pp=np.nan,
@@ -137,6 +147,10 @@ def summarize_contrasts(pairs, diagnostics, extra_keys=()):
     pairs = pairs.merge(summary[summary.floor == 10][keys + ["eligible"]], on=keys)
     pairs.loc[~pairs.eligible, ["fraction_a", "fraction_b", "difference_pp"]] = np.nan
     return pairs, summary
+
+
+def supported_pair(support, shared_bins, bins, floor):
+    return (support >= floor) & (shared_bins >= (2 if bins else 1))
 
 
 def leave_one_out(diff):
