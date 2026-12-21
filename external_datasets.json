@@ -1,0 +1,163 @@
+{
+  "GSE259348": {
+    "publication": "https://doi.org/10.1016/j.celrep.2024.114760",
+    "repository": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE259348",
+    "tissue": "corpus cavernosum",
+    "access": "public",
+    "classification": "B",
+    "status": "provisional B, structurally valid DMED counts, annotation and platform compatibility unresolved",
+    "source_ids": {
+      "sample": "GSM8114573",
+      "biosample": "SAMN40125969",
+      "experiment": "SRX23737602",
+      "run": "SRR28091250",
+      "bioproject": "PRJNA1080324"
+    },
+    "exclusion_evidence": "BioSample identifies Shanghai-DMED3 with collection dated 2023-01-30, after GSE206528 was public. Verify original donor and barcode-level author labels before use.",
+    "bundles": {
+      "GSM8114573": {
+        "format": "10x_tar",
+        "shape": [
+          33694,
+          11667
+        ],
+        "entries": 33764732,
+        "archive": "GSE259348_RAW.tar",
+        "members": {
+          "GSM8114573_barcodes.tsv.gz": 58737,
+          "GSM8114573_features.tsv.gz": 318733,
+          "GSM8114573_matrix.mtx.gz": 125765948
+        },
+        "files": [
+          {
+            "name": "GSE259348_RAW.tar",
+            "url": "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE259nnn/GSE259348/suppl/GSE259348_RAW.tar",
+            "bytes": 126146560,
+            "observed_sha256": "37a1340278bcabee90f5b372773cd1c545707420b6baf2eb9afab88fbe6b423f"
+          }
+        ]
+      }
+    }
+  },
+  "HRA010374": {
+    "publication": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12605210/",
+    "repository": "https://ngdc.cncb.ac.cn/gsa-human/browse/HRA010374",
+    "tissue": "corpus cavernosum tumor-margin tissue",
+    "access": "no anonymous artifact confirmed",
+    "classification": "E",
+    "potential_classification": "B",
+    "status": "raw sequence deposit reported; access and barcode-level materials unresolved",
+    "excluded_source": "GSE206528",
+    "excluded_samples": [
+      "GSM6255907",
+      "GSM6255908",
+      "GSM6255909"
+    ],
+    "candidate_labels": {
+      "C1_RERGL": "vascular SMC",
+      "C2_DES": "trabecular SMC",
+      "C3_CA3": "trabecular SMC",
+      "C4_STEAP4": "pericyte"
+    },
+    "bundles": {}
+  },
+  "syn34512705": {
+    "publication": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10624900/",
+    "repository": "https://www.synapse.org/Synapse:syn34512705",
+    "tissue": "postmortem motor-cortex leptomeninges",
+    "access": "controlled; publication requires data-use agreement",
+    "classification": "E",
+    "potential_classification": "C",
+    "status": "independent reference candidate; accession-level public metadata only",
+    "overlap_risk": "ROSMAP recruitment also used in the GSE173731 publication. Donor crosswalk and original-versus-integrated cell keys needed.",
+    "bundles": {}
+  },
+  "GSE173731": {
+    "publication": "https://doi.org/10.1038/s41586-022-04521-7",
+    "repository": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE173731",
+    "tissue": "cerebral vasculature",
+    "access": "public",
+    "classification": "D",
+    "status": "contextual D, structurally valid counts, biological use on hold for unresolved author QC discrepancies",
+    "bundles": {
+      "human": {
+        "format": "sparse_rds",
+        "shape": [
+          null,
+          171520
+        ],
+        "counts": "GSE173731_brain.BBB.human.counts.rds.gz",
+        "metadata": "GSE173731_brain.BBB.human.meta.rds.gz",
+        "annotations": "brain.BBB.human.vascular.final.Jan2022.metadata.txt",
+        "labels": [
+          "celltype",
+          "cellsubtype"
+        ],
+        "join": {
+          "SampleID": "SampleID",
+          "PatientID": "PatientID",
+          "snRNAPreparation": "snRNAPreparation"
+        },
+        "files": [
+          {
+            "name": "GSE173731_brain.BBB.human.counts.rds.gz",
+            "url": "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE173nnn/GSE173731/suppl/GSE173731_brain.BBB.human.counts.rds.gz",
+            "bytes": 634982882,
+            "observed_sha256": "702755788ce0a28f2d743176203c8b4703a31ae3427a1194e660993cf416c640"
+          },
+          {
+            "name": "GSE173731_brain.BBB.human.meta.rds.gz",
+            "url": "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE173nnn/GSE173731/suppl/GSE173731_brain.BBB.human.meta.rds.gz",
+            "bytes": 19220,
+            "observed_sha256": "5469a464a877f8136cb403bcf6fc94fde15c2e4c41312e9fb9acf3cc74db48f2"
+          },
+          {
+            "name": "brain.BBB.human.vascular.final.Jan2022.metadata.txt",
+            "url": "https://compbio.mit.edu/scBBB/preprocessed/brain.BBB.human.vascular.final.Jan2022.metadata.txt",
+            "bytes": 394192,
+            "observed_sha256": "dbfb0e826e6fba5bd12895c52af9c14f2b293095a737ef64b27b30df915580ee"
+          }
+        ]
+      },
+      "humanHD": {
+        "format": "sparse_rds",
+        "shape": [
+          null,
+          88062
+        ],
+        "counts": "GSE173731_brain.BBB.humanHD.counts.rds.gz",
+        "metadata": "GSE173731_brain.BBB.humanHD.meta.rds.gz",
+        "annotations": "brain.HD.snRNAseq.metadata.txt",
+        "labels": [
+          "celltype"
+        ],
+        "join": {
+          "Sample.ID": "SampleID",
+          "NeuroBioBank.ID": "PatientID",
+          "Condition": "Condition",
+          "Brain.Region": "BrainRegion"
+        },
+        "files": [
+          {
+            "name": "GSE173731_brain.BBB.humanHD.counts.rds.gz",
+            "url": "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE173nnn/GSE173731/suppl/GSE173731_brain.BBB.humanHD.counts.rds.gz",
+            "bytes": 659827278,
+            "observed_sha256": "573ea314a8cf4a0b54b76a4d27f8c97de291e4385811b9545fc2908a9fd35f33"
+          },
+          {
+            "name": "GSE173731_brain.BBB.humanHD.meta.rds.gz",
+            "url": "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE173nnn/GSE173731/suppl/GSE173731_brain.BBB.humanHD.meta.rds.gz",
+            "bytes": 13707,
+            "observed_sha256": "a6e71848aa2492b8c80b8eb0dd5adbbb70e3dfb5e3103d9ae5577471bb976469"
+          },
+          {
+            "name": "brain.HD.snRNAseq.metadata.txt",
+            "url": "https://compbio.mit.edu/scBBB/preprocessed/brain.HD.snRNAseq.metadata.txt",
+            "bytes": 6266984,
+            "observed_sha256": "609826810ea70f5012c0cdf902ee6cd38c556d89334e026ba8853d4c660b1cff"
+          }
+        ]
+      }
+    }
+  }
+}
