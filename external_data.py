@@ -244,6 +244,72 @@ def audit_join(cells, meta, labels, mapping, fields):
                 missing_label={k: int(len(cells) - known[k].sum()) for k in fields})
 
 
+def distribution(values):
+    if not len(values):
+        return None
+    return dict(min=float(values.min()), median=float(np.median(values)), max=float(values.max()))
+
+
+def compare_qc(observed, reported):
+    valid = observed != 0
+    delta = observed - reported
+    different = delta[delta != 0]
+    correlation = None
+    if len(delta) and np.ptp(observed) and np.ptp(reported):
+        correlation = float(np.corrcoef(observed, reported)[0, 1])
+    return dict(mismatches=len(different), deposited_minus_author=distribution(delta),
+                signed_mismatches=distribution(different), pearson=correlation,
+                zero_denominators=int((~valid).sum()),
+                author_over_deposited=distribution(reported[valid] / observed[valid]))
+
+
+def brain_qc(counts, symbols, pos, matched):
+    # Canonical CSC guarantees at most one positive entry per gene per column.
+    frequency = np.zeros(counts.shape[0], dtype=np.int64)
+
+    def positive(column):
+        start, end = counts.indptr[column:column + 2]
+        values = counts.data[start:end]
+        keep = values > 0
+        return counts.indices[start:end][keep], values[keep]
+
+    for column in range(counts.shape[1]):
+        rows, _ = positive(column)
+        frequency[rows] += 1
+    retained = frequency >= 3
+    mt = np.array([name.startswith("MT-") for name in symbols])
+    totals = np.empty((5, len(pos)))
+    for i, column in enumerate(pos):
+        rows, values = positive(column)
+        selected = values[retained[rows]]
+        totals[:, i] = values.sum(), len(rows), selected.sum(), len(selected), values[mt[rows]].sum()
+
+    def author(field):
+        values = pd.to_numeric(matched[field], errors="raise").to_numpy(dtype=float)
+        if not np.isfinite(values).all() or (values < 0).any():
+            raise ValueError(f"Invalid author {field}")
+        return values
+
+    depth, features, filtered_depth, filtered_features, mito = totals
+    reported = author("nCount_RNA")
+    detected = author("nFeature_RNA")
+    qc = dict(counts=compare_qc(depth, reported), features=compare_qc(features, detected),
+              min_cells_3=dict(retained_features=int(retained.sum()),
+                               counts=compare_qc(filtered_depth, reported),
+                               features=compare_qc(filtered_features, detected)),
+              mitochondrial_features=int(mt.sum()), percent_mt=None)
+    if mt.any() and "percent.mt" in matched:
+        percent = author("percent.mt")
+        qc["percent_mt"] = {}
+        for key, denominator in (("deposited", depth), ("author", reported)):
+            valid = denominator > 0
+            matches = np.isclose(100 * mito[valid] / denominator[valid], percent[valid],
+                                 rtol=1e-7, atol=1e-8)
+            qc["percent_mt"][key] = dict(matches=int(matches.sum()), compared=len(matches),
+                                         zero_denominators=int((~valid).sum()))
+    return qc
+
+
 def audit_brain(root, bundle):
     cells, symbols, counts, zeros = sparse_rds(root / bundle["counts"], bundle["shape"])
     meta = rdata.read_rds(root / bundle["metadata"])
@@ -253,14 +319,11 @@ def audit_brain(root, bundle):
     # QC totals on author-selected cells may reflect a narrower feature universe.
     pos = cells.get_indexer(cells.intersection(labels.index))
     matched = labels.loc[cells[pos]]
-    totals = {}
-    depth = np.asarray(counts.sum(axis=0)).ravel()[pos]
-    features = counts[:, pos].count_nonzero(axis=0) if zeros else np.diff(counts.indptr)[pos]
-    for field, metric, observed in (("nCount_RNA", "counts", depth), ("nFeature_RNA", "features", features)):
-        reported = pd.to_numeric(matched[field], errors="raise")
-        totals[f"author_{metric}_mismatches"] = int(reported.ne(observed).sum())
+    qc = brain_qc(counts, symbols, pos, matched)
+    totals = {f"author_{key}_mismatches": qc[key]["mismatches"] for key in ("counts", "features")}
     return (dict(features=counts.shape[0], cells=counts.shape[1], stored_entries=counts.nnz,
-                 explicit_zeros=zeros, panel=panel(symbols), **join, **totals),
+                 explicit_zeros=zeros, panel=panel(symbols), qc=qc,
+                 biological_eligible=False, **join, **totals),
             dict(barcodes=set(cells), libraries=set(meta.SampleID), donors=set(meta.PatientID)))
 
 

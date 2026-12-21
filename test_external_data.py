@@ -12,10 +12,11 @@ from unittest.mock import patch
 import numpy as np
 import pandas as pd
 import rdata
+from scipy.sparse import csc_matrix
 from rdata.conversion.to_r import build_r_object, DEFAULT_CLASS_MAP
 from rdata.parser import RObjectType
 
-from external_data import R_CONSTRUCTORS, REGISTRY, artifacts, audit_join, fetch, receipt, sparse_rds, validate
+from external_data import R_CONSTRUCTORS, REGISTRY, artifacts, audit_join, brain_qc, fetch, receipt, sparse_rds, validate
 
 
 def tenx_fixture(root, entries, shape="3 2", barcodes="a\nb\n"):
@@ -64,6 +65,23 @@ def write_sparse(path, values=(1, 2, 0), indices=(0, 1, 1), columns=2):
 
 
 class ExternalDataTest(unittest.TestCase):
+    def test_qc_diagnostics(self):
+        matrix = csc_matrix([[1, 2, 3, 0], [4, 0, 1, 0], [0, 0, 0, 0]])
+        labels = pd.DataFrame({"nCount_RNA": [2, 4, 0], "nFeature_RNA": [1, 1, 0],
+                               "percent.mt": [75, 25, 0]})
+        qc = brain_qc(matrix, ["MT-A", "B", "C"], [1, 2, 3], labels)
+        self.assertEqual(qc["features"]["signed_mismatches"], dict(min=1, median=1, max=1))
+        self.assertEqual(qc["features"]["author_over_deposited"]["median"], 0.75)
+        self.assertAlmostEqual(qc["counts"]["pearson"], 1)
+        self.assertEqual(qc["min_cells_3"]["retained_features"], 1)
+        self.assertEqual(qc["min_cells_3"]["counts"]["signed_mismatches"]["min"], -1)
+        self.assertEqual(qc["percent_mt"]["author"], dict(matches=0, compared=2, zero_denominators=1))
+        labels["nCount_RNA"] = [0, 12, 0]
+        qc = brain_qc(matrix, ["MT-A", "B", "C"], [1, 2, 3], labels)
+        self.assertEqual(qc["percent_mt"]["author"], dict(matches=1, compared=1, zero_denominators=2))
+        self.assertEqual(qc["percent_mt"]["deposited"]["matches"], 0)
+        self.assertEqual(qc["counts"]["deposited_minus_author"], dict(min=-8, median=0, max=2))
+
     def test_matrix_market_and_missing_annotations(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -137,6 +155,9 @@ class ExternalDataTest(unittest.TestCase):
             self.assertEqual(result["missing_label"], {"celltype": 1})
             self.assertEqual(result["author_features_mismatches"], 0)
             self.assertEqual(result["author_counts_mismatches"], 0)
+            self.assertFalse(result["biological_eligible"])
+            self.assertIsNone(result["qc"]["counts"]["pearson"])
+            self.assertIsNone(result["qc"]["percent_mt"])
             other = root / "other.rds.gz"
             other.write_bytes(counts.read_bytes())
             other_bundle = dict(bundle, counts=other.name,
