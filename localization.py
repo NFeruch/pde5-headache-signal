@@ -89,6 +89,10 @@ def pair_strata(part, pair, bins):
 
 def pair_support(part, pair, bins, count="pde5a"):
     d, counts, _, _ = pair_strata(part, pair, bins)
+    yield from pair_rates(d, counts, bins, count)
+
+
+def pair_rates(d, counts, bins, count):
     strata = d.groupby(["bin", "label"])
     weights = counts.min(axis=1)
     sizes = counts.sum()
@@ -97,7 +101,7 @@ def pair_support(part, pair, bins, count="pde5a"):
     for cutoff in (1, 2):
         if len(weights):
             rates = strata[count].agg(lambda x: (x >= cutoff).mean()).unstack("label")
-            a, b = np.average(rates.loc[weights.index, list(pair)], axis=0, weights=weights)
+            a, b = np.average(rates.loc[weights.index, counts.columns], axis=0, weights=weights)
         else:
             a = b = np.nan
         yield dict(**support, cutoff=cutoff, fraction_a=a, fraction_b=b,
