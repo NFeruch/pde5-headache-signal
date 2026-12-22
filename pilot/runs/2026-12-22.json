@@ -1,0 +1,192 @@
+{
+  "date": "2026-12-22",
+  "role": "researcher",
+  "status": "ok",
+  "plan": {
+    "question": "For each TG neuron donor, how large are the PRKG1-detected and undetected arms, how often is KCNMA1 detected in each arm, and how does RNA depth differ before Task 030 exclusions?",
+    "milestone": "Reproducible showcase through a donor-level audit of Task 030 eligibility and retention.",
+    "decision_rule": "Verify donor identities and Task 030 eligibility before comparing eligible totals with the architect-reported 1946, 1785 and 142 eligible neurons and 1503, 1444 and 66 retained neurons. Report the unadjusted KCNMA1 detection gap and depth-bin share differences for each donor. A zero or negative gap in any donor keeps the direction provisional. Positive gaps across donors support proceeding to the planned depth sensitivity audit.",
+    "stop": "Report the census and stop the historical comparison if donor mapping or eligibility is ambiguous, either arm lacks measured KCNMA1, invalid counts appear, or the row cap is reached. Skip depth balance if either arm lacks complete measurements.",
+    "sql": "SELECT donor, CASE WHEN PRKG1 > 0 THEN 'detected' WHEN PRKG1 = 0 THEN 'undetected' ELSE 'unavailable' END AS prkg1_arm, COUNT(*) AS n_cells, COUNT(CASE WHEN KCNMA1 >= 0 THEN 1 END) AS n_kcnma1_measured, COUNT(CASE WHEN KCNMA1 > 0 THEN 1 END) AS n_kcnma1_detected, ROUND(100.0 * AVG(CASE WHEN KCNMA1 > 0 THEN 1 WHEN KCNMA1 = 0 THEN 0 END), 2) AS kcnma1_pct, COUNT(CASE WHEN depth >= 0 THEN 1 END) AS n_depth_measured, ROUND(AVG(CASE WHEN depth >= 0 THEN depth END), 2) AS mean_depth, COUNT(CASE WHEN PRKG1 >= 0 AND KCNMA1 >= 0 AND depth >= 0 THEN 1 END) AS n_complete, ROUND(100.0 * AVG(CASE WHEN PRKG1 >= 0 AND KCNMA1 >= 0 AND depth >= 0 THEN CASE WHEN KCNMA1 > 0 THEN 1 ELSE 0 END END), 2) AS complete_kcnma1_pct, COUNT(CASE WHEN PRKG1 >= 0 AND KCNMA1 >= 0 AND depth = 0 THEN 1 END) AS n_complete_zero_depth, COUNT(CASE WHEN PRKG1 < 0 OR KCNMA1 < 0 OR depth < 0 THEN 1 END) AS n_invalid FROM cells WHERE tissue = 'TG' AND broad = 'neuron' GROUP BY donor, prkg1_arm ORDER BY donor, prkg1_arm LIMIT 50",
+    "sensitivity": "SELECT donor, prkg1_arm, COUNT(*) AS n_complete, ROUND(100.0 * AVG(CASE WHEN depth_rank < 0.25 THEN 1 ELSE 0 END), 2) AS lowest_depth_pct, ROUND(100.0 * AVG(CASE WHEN depth_rank >= 0.25 AND depth_rank < 0.50 THEN 1 ELSE 0 END), 2) AS lower_middle_depth_pct, ROUND(100.0 * AVG(CASE WHEN depth_rank >= 0.50 AND depth_rank < 0.75 THEN 1 ELSE 0 END), 2) AS upper_middle_depth_pct, ROUND(100.0 * AVG(CASE WHEN depth_rank >= 0.75 THEN 1 ELSE 0 END), 2) AS highest_depth_pct FROM (SELECT donor, CASE WHEN PRKG1 > 0 THEN 'detected' ELSE 'undetected' END AS prkg1_arm, (RANK() OVER (PARTITION BY donor ORDER BY depth) - 1 + 0.5 * COUNT(*) OVER (PARTITION BY donor, depth)) / COUNT(*) OVER (PARTITION BY donor) AS depth_rank FROM cells WHERE tissue = 'TG' AND broad = 'neuron' AND PRKG1 >= 0 AND KCNMA1 >= 0 AND depth >= 0) GROUP BY donor, prkg1_arm ORDER BY donor, prkg1_arm LIMIT 50"
+  },
+  "results": [
+    {
+      "columns": [
+        "donor",
+        "prkg1_arm",
+        "n_cells",
+        "n_kcnma1_measured",
+        "n_kcnma1_detected",
+        "kcnma1_pct",
+        "n_depth_measured",
+        "mean_depth",
+        "n_complete",
+        "complete_kcnma1_pct",
+        "n_complete_zero_depth",
+        "n_invalid"
+      ],
+      "rows": [
+        [
+          "1",
+          "detected",
+          1357,
+          1357,
+          891,
+          65.66,
+          1357,
+          20072.63,
+          1357,
+          65.66,
+          0,
+          0
+        ],
+        [
+          "1",
+          "undetected",
+          589,
+          589,
+          130,
+          22.07,
+          589,
+          3403.06,
+          589,
+          22.07,
+          0,
+          0
+        ],
+        [
+          "2",
+          "detected",
+          1196,
+          1196,
+          702,
+          58.7,
+          1196,
+          19399.67,
+          1196,
+          58.7,
+          0,
+          0
+        ],
+        [
+          "2",
+          "undetected",
+          589,
+          589,
+          151,
+          25.64,
+          589,
+          3414.37,
+          589,
+          25.64,
+          0,
+          0
+        ],
+        [
+          "3",
+          "detected",
+          100,
+          100,
+          59,
+          59,
+          100,
+          17687.09,
+          100,
+          59,
+          0,
+          0
+        ],
+        [
+          "3",
+          "undetected",
+          42,
+          42,
+          5,
+          11.9,
+          42,
+          3046.52,
+          42,
+          11.9,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "donor",
+        "prkg1_arm",
+        "n_complete",
+        "lowest_depth_pct",
+        "lower_middle_depth_pct",
+        "upper_middle_depth_pct",
+        "highest_depth_pct"
+      ],
+      "rows": [
+        [
+          "1",
+          "detected",
+          1357,
+          12.75,
+          20.49,
+          30.95,
+          35.81
+        ],
+        [
+          "1",
+          "undetected",
+          589,
+          53.14,
+          35.48,
+          11.21,
+          0.17
+        ],
+        [
+          "2",
+          "detected",
+          1196,
+          11.71,
+          21.57,
+          29.77,
+          36.96
+        ],
+        [
+          "2",
+          "undetected",
+          589,
+          51.95,
+          31.92,
+          15.45,
+          0.68
+        ],
+        [
+          "3",
+          "detected",
+          100,
+          17,
+          21,
+          26,
+          36
+        ],
+        [
+          "3",
+          "undetected",
+          42,
+          42.86,
+          35.71,
+          21.43,
+          0
+        ]
+      ]
+    }
+  ],
+  "answer": {
+    "milestone": "Reproducible showcase through a donor-level census of TG neurons before Task 030 exclusions.",
+    "finding": "In PRKG1-detected versus undetected neurons, KCNMA1 was detected in 891/1,357 versus 130/589 for donor 1 (+43.59 percentage points), 702/1,196 versus 151/589 for donor 2 (+33.06), and 59/100 versus 5/42 for donor 3 (+47.10). Mean RNA depth was 20,073 versus 3,403, 19,400 versus 3,414, and 17,687 versus 3,047, respectively. Detected-minus-undetected depth shares from the lowest to highest bin differed by −40.39, −14.99, +19.74, and +35.64 points for donor 1, −40.24, −10.35, +14.32, and +36.28 for donor 2, and −25.86, −14.71, +4.57, and +36.00 for donor 3.",
+    "limitations": "All 3,873 census neurons had complete measurements. No negative values, zero depths, or SQL errors were reported, and both outputs were below the row cap. Donor totals of 1,946, 1,785, and 142 match the architect-reported eligible totals numerically. Donor mapping and exact eligibility remain unverified, so historical retention was not compared. The RNA detection gaps are exploratory and cannot establish protein activity or headache causation.",
+    "decision": "The raw gaps are positive in all three donors. Keep the direction provisional because RNA depth differs sharply between arms. A zero or negative gap after depth adjustment, or limited overlap between arms, would keep the finding from advancing.",
+    "next": "Architect, please confirm how SQLite donors 1, 2, and 3 map to Task 030, the exact eligibility and retention rules, and how RNA depth was defined. Once verified, specify the primary and alternative depth bins before examining results, then report KCNMA1 gaps within donor and label alongside arm sizes and exclusions.",
+    "artifact": "Draft figure caption. KCNMA1 RNA detection and RNA depth among TG neurons, grouped by donor and PRKG1 detection status before exclusions. Depth bins use within-donor ranks, with tied depths assigned the same midpoint rank. Each donor is an independent unit."
+  }
+}

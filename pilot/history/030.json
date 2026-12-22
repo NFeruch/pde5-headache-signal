@@ -1,0 +1,56 @@
+{
+  "columns": [
+    "donor",
+    "eligible_total",
+    "eligible_prkg1_detected",
+    "eligible_prkg1_undetected",
+    "retained_total",
+    "retained_prkg1_detected",
+    "retained_prkg1_undetected",
+    "qualifying_strata",
+    "raw_kcnma1_gap_pp",
+    "retained_raw_kcnma1_gap_pp",
+    "standardized_kcnma1_gap_pp"
+  ],
+  "rows": [
+    [
+      "1",
+      1946,
+      1357,
+      589,
+      1503,
+      946,
+      557,
+      6,
+      43.588235809291696,
+      34.87233404564623,
+      16.416976600016763
+    ],
+    [
+      "2",
+      1785,
+      1196,
+      589,
+      1444,
+      881,
+      563,
+      7,
+      33.05897984793681,
+      25.012348715632772,
+      10.424398231156182
+    ],
+    [
+      "3",
+      142,
+      100,
+      42,
+      66,
+      36,
+      30,
+      2,
+      47.095238095238095,
+      18.88888888888889,
+      18.546826625387
+    ]
+  ]
+}

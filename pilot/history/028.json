@@ -1,0 +1,52 @@
+{
+  "columns": [
+    "donor",
+    "raw_eligible_n",
+    "raw_pde5a_detected_n",
+    "raw_pde5a_undetected_n",
+    "raw_itpr1_detection_diff_pp",
+    "matching_eligible_n",
+    "retained_strata_n",
+    "retained_pde5a_detected_n",
+    "retained_pde5a_undetected_n",
+    "matched_itpr1_detection_diff_pp"
+  ],
+  "rows": [
+    [
+      "1",
+      1946,
+      602,
+      1344,
+      26.278723698781835,
+      1946,
+      9,
+      517,
+      1213,
+      11.98484917503675
+    ],
+    [
+      "2",
+      1785,
+      482,
+      1303,
+      28.51272040583015,
+      1785,
+      7,
+      397,
+      1046,
+      13.417647454697178
+    ],
+    [
+      "3",
+      142,
+      24,
+      118,
+      41.52542372881356,
+      142,
+      1,
+      11,
+      22,
+      36.36363636363636
+    ]
+  ]
+}
