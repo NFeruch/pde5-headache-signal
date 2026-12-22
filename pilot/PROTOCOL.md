@@ -7,3 +7,9 @@ Monday sets priorities. Tuesday through Thursday test a primary question plus an
 ## Replay
 
 The four Task 027–030 SQL files use a derived SQLite cells table from GSE197289 and GSE206528. The local counts.sqlite SHA-256 is 82d75205c24500986548456d5891bbe3ae89187a460101db542b41bb49fbdc75. With that exact snapshot beside query.py, run python query.py < history/030.sql and compare columns and rows with history/030.json. Requires Python 3.12+ with SQLite defensive mode. Snapshot and raw inputs are excluded. These are snapshot replays, not independent replications or a complete raw-data rebuild. No RNA contrast establishes drug response, headache causation or protein activity.
+
+## Controller snapshot
+
+The Windows controller and its regression tests are here for inspection. They require a private installation including mission, pinned inputs, prior Task 027–030 records, SQLite snapshot, working Git checkout and authenticated Codex CLI. They do not run from the public checkout alone. Do not treat simulated handoff tests as scientific replication.
+
+Researchers use Sol High and receive the last analytical plan, SQL, aggregate rows and recent decisions. The Monday architect and Friday reviewer use Astra Low, with Medium for the first Friday. The pilot retains a separate private audit log. A scheduled sync checks daily aggregate exports against this branch after each run. Blocked or sensitive records require review. Branch updates do not imply approval or merge.
