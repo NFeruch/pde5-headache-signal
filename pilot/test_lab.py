@@ -76,7 +76,7 @@ with tempfile.TemporaryDirectory() as t:
         def fake(prompt,fields):
             vals={'sql':f'SELECT COUNT(*) AS n FROM cells WHERE depth>{day}',
                   'sensitivity':f'SELECT MAX(depth) AS hi FROM cells WHERE depth>{day}',
-                  'verdict':'ACCEPT'}
+                  'verdict':'ACCEPT','action':'DONE'}
             return {k:vals.get(k,'mock_'+k) for k in fields.split()}
         r.query=lambda s:{'columns':['n'],'rows':[[103021 if 'COUNT' in s else 123]]}
         r.ask=fake
@@ -102,3 +102,35 @@ with tempfile.TemporaryDirectory() as t:
         else:raise AssertionError('pilot overrun')
     finally:os.chdir(root)
 print('PASS baseline, SQL isolation, Friday feedback, Monday handoff, Tuesday continuity, roles and pilot stop')
+# Inject only model responses. All six aggregate queries run against the real snapshot.
+def continuation(stop_after,fail=False):
+    calls=[]
+    def scripted(prompt,fields):
+        calls.append(fields)
+        n=len(r.record['investigations'])+1
+        if n>1:
+            assert 'advance donor '+str(n) in r.context
+            assert 'evidence from '+str(n-1) in r.context
+        if fail and n==2:raise RuntimeError('Injected interruption')
+        base=f" FROM cells WHERE tissue='TG' AND broad='neuron' AND donor='{n}'"
+        values=dict(sql='SELECT COUNT(*) AS n'+base,sensitivity='SELECT SUM(PRKG1>0) AS positive'+base,
+                    finding='evidence from '+str(n),verdict='ACCEPT',
+                    action='DONE' if n==stop_after else 'CONTINUE',followup='advance donor '+str(n+1))
+        return {k:values.get(k,'fixture') for k in fields.split()}
+    r.context='test'
+    r.record=dict(role='researcher',date='2026-12-24')
+    with tempfile.TemporaryDirectory() as tmp:
+        r.log=Path(tmp)/'test.json'
+        with patch.object(r,'ask',scripted),patch.object(r,'query',lab_query):
+            answer=r.research_session(set())
+        results=r.record['results']
+        count=1 if fail else min(3,stop_after)
+        assert len(results)==2*count
+        assert [o['rows'][0][0] for o in results]==[1946,1357,1785,1196,142,100][:2*count]
+        assert len(calls)==3*count+int(fail)
+        assert ('unfinished' in r.record)==fail
+        print('PASS',len(calls),'calls',len(results),'real queries',r.record['stop_reason'])
+from query import query as lab_query
+continuation(4)
+continuation(2)
+continuation(3,True)
