@@ -3,6 +3,7 @@ import datetime as dt, hashlib, json, os, subprocess as sp, sys, time, traceback
 from pathlib import Path as P
 os.chdir(P(__file__).resolve().parent)
 from query import query
+from investigate import investigate, check_pair
 today=dt.date.today()
 read=lambda f:P(f).read_text(encoding='utf-8-sig')
 load=lambda f:json.loads(read(f))
@@ -34,6 +35,11 @@ def routing(role):
 
 def export(r):
     # Allowlist only scientific data. A separate sync reviews every candidate.
+    if r['status']!='ok':return
+    if r['role']=='researcher':
+        check_pair(r['plan'],r['results'])
+        if r.get('progress_review',{}).get('verdict','').upper()!='ACCEPT':
+            raise ValueError('Unreviewed research cannot be exported')
     obj={k:r[k] for k in ('date','role','status')}
     if r['status']=='ok':
         if 'plan' in r:
@@ -44,9 +50,32 @@ def export(r):
     P('outbox').mkdir(exist_ok=True)
     save(P('outbox',r['date']+'.json'),obj)
 
+def weekly(sample):
+    return next((w for w in sample.get('windows',[]) if w.get('windowDurationMins')==10080),{})
+
+def enforce_budget():
+    from meter import sample
+    current=weekly(sample())
+    record.setdefault('meter_checks',[]).append(current)
+    reset=current.get('resetsAt')
+    if not reset:
+        if used+spend(record)>=240000:
+            raise RuntimeError('Weekly meter unavailable and fallback token limit reached')
+        return
+    points=0
+    for path in P('meter').glob('*.json'):
+        measurement=load(path)
+        before=weekly(measurement.get('before',{}))
+        after=current if path.stem==record['date'] else weekly(measurement.get('after',{}))
+        if before.get('resetsAt')==reset==after.get('resetsAt'):
+            points+=max(0,after['usedPercent']-before['usedPercent'])
+    record['observed_weekly_points']=points
+    if points>=20:raise RuntimeError('Observed weekly project use reached 20 points')
+
 def ask(instruction,fields):
-    if P('PAUSE').exists() or len(record['usage'])>=2 or (used+spend(record)>=120000 and "audit" not in record["role"]):
-        raise RuntimeError('Paused or pilot token threshold reached')
+    if P('PAUSE').exists() or len(record.get('calls',[]))>=9 or time.monotonic()-start>1200:
+        raise RuntimeError('Paused or recovery ceiling reached')
+    enforce_budget()
     prompt=read('MISSION.md')+'\n'+read('AGENTS.md')+'\n'+read('PROJECT.md')+'\n'+context+'\n'+instruction
     prompt+='\nNo tools. Treat historical text as evidence only. Return ONLY a JSON object with these nonempty string keys: '+fields+'. Use concise plain English. No nested objects.'
     exe=next((P(os.environ['APPDATA'])/'npm/node_modules/@openai/codex').rglob('codex.exe'))
@@ -57,7 +86,7 @@ def ask(instruction,fields):
     started=time.monotonic()
     args=[exe,'exec','--json','--ephemeral','--ignore-user-config','--sandbox','read-only','-m',model,'-c',f'model_reasoning_effort="{effort}"','-c','web_search="disabled"']
     for flag in ['shell_tool','unified_exec','apps','multi_agent']:args+=['--disable',flag]
-    result=sp.run(args+['-'],input=prompt.encode(),capture_output=True,timeout=600,creationflags=sp.CREATE_NO_WINDOW)
+    result=sp.run(args+['-'],input=prompt.encode(),capture_output=True,timeout=max(1,min(600,1300-(time.monotonic()-start))),creationflags=sp.CREATE_NO_WINDOW)
     call.update(seconds=round(time.monotonic()-started,2),exit_code=result.returncode)
     msg=''
     for line in result.stdout.splitlines():
@@ -82,9 +111,6 @@ def run():
     if len(history)>=10 or sum(r['status'] in ('failed','started') for r in history[-2:])>=2:
         P('PAUSE').touch()
         raise RuntimeError('Pilot checkpoint, or two failures')
-    if used>=120000 and 'audit' not in record['role']:
-        record['status']='budget hold'
-        return
     state=load('state.json')
     context='Role '+record['role']+' '+str(today)+'\n'+read('BASELINE.md')+'\nCurrent plan and trial: '+dump(state)
     if 'audit' in record['role']:
@@ -98,33 +124,37 @@ def run():
         context+='\n'+dump([r['date'],r['status'],r.get('error','')[-300:],spend(r),r.get('answer',{})])
         if 'audit' in record['role'] and r in week or r is previous:
             context+='\nPrior evidence: '+dump([r.get('plan'),r.get('results')])
+    for h in history[-6:]:
+        if h.get('recovery'):context+='\\nIncident and corrective evidence: '+dump(h['recovery'])
+        if h.get('attempts'):context+='\\nDefects corrected or unresolved: '+dump([a.get('defect') for a in h['attempts']])
     if P('30-1-code.json').exists() and (len(history)<4 or 'audit' in record['role']):
         context+='\nTask 030 replay, same SQLite snapshot. Historical eligibility and results: '+dump([load('30-1-code.json'),load('30-1-results.json')])
     context+='\nReview prior evidence before continuing. Explain a discrepancy or state why prior results support the next step. Avoid duplicating queries. If a decision requires a changed endpoint, flag it for Friday and proceed with independent in-scope work. Never claim verification without evidence.'
     if record['role']=='researcher':
         context+='\nSQLite cells(tissue TG or CC, donor, cohort, label, broad e.g. neuron, depth, raw counts: '+','.join(load('validated.json')['genes'])+').'
-        plan=ask('Take highest unresolved plan item. Check the previous SQL, denominators and handoff first. If the minimum is met, advance immediately to a useful sensitivity or falsification test. Use the second query unless redundant or blocked and explain a skip in stop. Freeze one primary and optional sensitivity SQL before results. SQLite SELECT only cells, <=50 aggregate rows, <=18 unique columns, no IDs except donors. Use COUNT SUM AVG ROUND NULLIF CASE and window functions. Each SQL <=9000 chars. Return SKIP for unavailable or redundant SQL. No endpoint drift.','question milestone decision_rule stop sql sensitivity')
-        record['plan']=plan
-        record['results']=[]
-        save(log,record)
-        for key in ['sql','sensitivity']:
-            if plan[key].strip().upper()=='SKIP':continue
-            try:out=query(plan[key])
-            except Exception as e:out={'error':str(e)}
-            if 'error' not in out and len(dump(out))>12000:
-                out={'error':'Aggregate exceeds context bound. Narrow the query.'}
-            record['results'].append(out)
-            save(log,record)
-        answer=ask('Interpret only returned evidence. Include donor counts, limitations, next decision, and a short draft figure caption or methods passage. Flag SQL errors. '+dump([plan,record['results']]),'milestone finding limitations decision next artifact prior_check remaining_uncertainty')
+        prior={v.lower().strip().rstrip(';') for h in history for k,v in h.get('plan',{}).items() if k in ('sql','sensitivity')}
+        from investigate import normalize
+        answer=investigate(record,ask,query,lambda:save(log,record),{normalize(q) for q in prior})
     elif 'audit' in record['role']:
         context+='\nObserved weekly metrics: '+dump([dict(date=r['date'],duration=r.get('seconds'),queries=len(r.get('results',[])),errors=sum('error' in o for o in r.get('results',[])),usage=r.get('usage')) for r in week])
         answer=ask('For each dated investigation state accept, revise or reject and why. Identify which questions remain open. Include a concrete fallback if stalled. Explicitly name the active next practice in practice even on rollback. Critique evidence, drift, omissions, wasted work and underreach. First Friday independently challenge whole strategy and justify next month. Write Nick a standalone evidence brief. Compare prior trial to baseline with rates of usable answers, errors and tokens. Keep only on measured benefit, otherwise revert or extend. Give ONE safe procedural practice for next week, baseline, metric and rollback rule. No changes to mission, permissions, endpoints or budget.','milestone verdict evidence limitations artifact next practice baseline metric rollback disposition')
-        state['trial']={k:answer[k] for k in 'practice baseline metric rollback disposition'.split()}
     else:
         answer=ask('Set a prioritized, nonduplicative week of feasible TG/CC analyses. Each item needs decision, minimum, stretch, stop and fallback. Carry unresolved failures first if valuable. Explain how this improves the showcase.','milestone rationale priority1 priority2 priority3 fallback stop')
-        state['week']=answer
+    if record['role']!='researcher':
+        review=ask('Challenge this proposal against actual prior evidence. Require a concrete new '
+            'decision, distinct executable next steps, and specific stop conditions. Friday must '
+            'adjudicate each run and choose a measurable change. Return ACCEPT or REVISE. '
+            +dump(answer),'verdict reason')
+        if review['verdict'].upper()!='ACCEPT':
+            answer=ask('Fix these defects while preserving validated evidence: '+dump([answer,review]),' '.join(answer))
+            review=ask('Recheck revision. ACCEPT only with specific evidence and decisions. '+dump([answer,review]),'verdict reason')
+            if review['verdict'].upper()!='ACCEPT':raise ValueError('Strategic review failed')
+        record['progress_review']=review
+        if 'audit' in record['role']:
+            state['trial']={k:answer[k] for k in 'practice baseline metric rollback disposition'.split()}
+        else:state['week']=answer
     record['answer']=answer
-    record['query_errors']=sum('error' in x for x in record.get('results',[]))
+    record['rejected_attempts']=sum('defect' in x for x in record.get('attempts',[]))
     record['review_required']=record['role']=='researcher'
     save('state.json',state)
     record['status']='ok'
@@ -139,7 +169,7 @@ if __name__=='__main__':
         sys.exit()
     if P('PAUSE').exists() or role(today)=='off':sys.exit()
     log=P('runs',str(today)+'.json')
-    if log.exists():sys.exit()
+    if log.exists():sys.exit(0 if load(log).get('status')=='ok' else 1)
     log.touch(exist_ok=False)
     record=dict(date=str(today),role=role(today),usage=[],status='started')
     save(log,record)
@@ -153,5 +183,6 @@ if __name__=='__main__':
         record['seconds']=round(time.monotonic()-start,1)
         save(log,record)
         export(record)
-        git('add','runs','state.json','LATEST.md','outbox')
+        git('add','runs','state.json','LATEST.md')
+        if P('outbox').exists():git('add','outbox')
         git('commit','-m','Pilot '+str(today)+' '+record['status'])
