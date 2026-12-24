@@ -3,7 +3,7 @@ import datetime as dt, hashlib, json, os, subprocess as sp, sys, time, traceback
 from pathlib import Path as P
 os.chdir(P(__file__).resolve().parent)
 from query import query
-from investigate import investigate, check_pair
+from investigate import investigate, check_pair, normalize, PLAN, ANSWER
 today=dt.date.today()
 read=lambda f:P(f).read_text(encoding='utf-8-sig')
 load=lambda f:json.loads(read(f))
@@ -37,7 +37,10 @@ def export(r):
     # Allowlist only scientific data. A separate sync reviews every candidate.
     if r['status']!='ok':return
     if r['role']=='researcher':
-        check_pair(r['plan'],r['results'])
+        for unit in r.get('investigations') or [r]:
+            check_pair(unit['plan'],unit['results'])
+            if unit.get('progress_review',{}).get('verdict','').upper()!='ACCEPT':
+                raise ValueError('Unreviewed investigation')
         if r.get('progress_review',{}).get('verdict','').upper()!='ACCEPT':
             raise ValueError('Unreviewed research cannot be exported')
     obj={k:r[k] for k in ('date','role','status')}
@@ -101,6 +104,54 @@ def ask(instruction,fields):
     for k in fields.split():
         if not isinstance(obj.get(k),str) or not obj[k].strip(): raise ValueError('Missing '+k)
     return obj
+def research_session(prior):
+    global context
+    accepted=record['investigations']=[]
+    def checkpoint():
+        save(log,record)
+    def request(prompt,fields):
+        if fields=='verdict reason':
+            prompt+=(' Separately decide what to do after acceptance. Default to CONTINUE whenever '
+                     'any in-scope follow-up or distinct weekly priority can advance a decision today. '
+                     'Use action DONE, BLOCKED or DIMINISHING only after checking alternatives. '
+                     'In followup give the precise next question or concrete justification for stopping. '
+                     'Passing this review alone is never a reason to stop.')
+            fields+=' action followup'
+        return ask(prompt,fields)
+    for index in range(3):
+        current=record['in_progress']={}
+        try:
+            current['answer']=investigate(current,request,query,checkpoint,prior)
+        except Exception as exc:
+            if not accepted or P('PAUSE').exists():raise
+            record['unfinished']=str(exc)[:500]
+            record['stop_reason']='Follow-up interrupted. Retain accepted work and retry unresolved item.'
+            break
+        review=current['progress_review']
+        accepted.append(record.pop('in_progress'))
+        prior.update(normalize(current['plan'][k]) for k in ('sql','sensitivity'))
+        checkpoint()
+        action=review['action'].strip().upper()
+        if action in ('DONE','BLOCKED','DIMINISHING'):
+            record['stop_reason']=action+' '+review['followup']
+            break
+        if len(record.get('calls',[]))>6 or index==2:
+            record['stop_reason']='Insufficient calls for another reviewed investigation'
+            break
+        context+='\nAlready accepted this morning: '+dump([current['plan'],current['results'],current['answer']])
+        context+='\nAdvance the next distinct decision now: '+review['followup']
+    record['attempts']=[a for item in accepted for a in item['attempts']]
+    record['progress_review']=accepted[-1]['progress_review']
+    record['results']=[result for item in accepted for result in item['results']]
+    def combine(section,key):
+        values=[item[section][key] for item in accepted]
+        if len(values)==1:return values[0]
+        if key in ('sql','sensitivity'):
+            return '\n'.join(f'-- Investigation {i}\n'+s.rstrip().rstrip(';')+';' for i,s in enumerate(values,1))
+        return '\n'.join(f'{i}. {s}' for i,s in enumerate(values,1))
+    record['plan']={k:combine('plan',k) for k in PLAN.split()}
+    return {k:combine('answer',k) for k in ANSWER.split()}
+
 def run():
     global context,used
     verify()
@@ -125,6 +176,8 @@ def run():
         if 'audit' in record['role'] and r in week or r is previous:
             context+='\nPrior evidence: '+dump([r.get('plan'),r.get('results')])
     for h in history[-6:]:
+        if h.get('unfinished'):context+='\nUnfinished follow-up: '+dump([h['unfinished'],h.get('in_progress',{}).get('attempts',[])[:1]])[:2500]
+        if h.get('stop_reason'):context+='\nReason for stopping: '+h['stop_reason']
         if h.get('recovery'):context+='\\nIncident and corrective evidence: '+dump(h['recovery'])
         if h.get('attempts'):context+='\\nDefects corrected or unresolved: '+dump([a.get('defect') for a in h['attempts']])
     if P('30-1-code.json').exists() and (len(history)<4 or 'audit' in record['role']):
@@ -132,9 +185,9 @@ def run():
     context+='\nReview prior evidence before continuing. Explain a discrepancy or state why prior results support the next step. Avoid duplicating queries. If a decision requires a changed endpoint, flag it for Friday and proceed with independent in-scope work. Never claim verification without evidence.'
     if record['role']=='researcher':
         context+='\nSQLite cells(tissue TG or CC, donor, cohort, label, broad e.g. neuron, depth, raw counts: '+','.join(load('validated.json')['genes'])+').'
-        prior={v.lower().strip().rstrip(';') for h in history for k,v in h.get('plan',{}).items() if k in ('sql','sensitivity')}
-        from investigate import normalize
-        answer=investigate(record,ask,query,lambda:save(log,record),{normalize(q) for q in prior})
+        prior={normalize(v) for h in history for item in h.get('investigations') or [h]
+               for k,v in item.get('plan',{}).items() if k in ('sql','sensitivity')}
+        answer=research_session(prior)
     elif 'audit' in record['role']:
         context+='\nObserved weekly metrics: '+dump([dict(date=r['date'],duration=r.get('seconds'),queries=len(r.get('results',[])),errors=sum('error' in o for o in r.get('results',[])),usage=r.get('usage')) for r in week])
         answer=ask('For each dated investigation state accept, revise or reject and why. Identify which questions remain open. Include a concrete fallback if stalled. Explicitly name the active next practice in practice even on rollback. Critique evidence, drift, omissions, wasted work and underreach. First Friday independently challenge whole strategy and justify next month. Write Nick a standalone evidence brief. Compare prior trial to baseline with rates of usable answers, errors and tokens. Keep only on measured benefit, otherwise revert or extend. Give ONE safe procedural practice for next week, baseline, metric and rollback rule. No changes to mission, permissions, endpoints or budget.','milestone verdict evidence limitations artifact next practice baseline metric rollback disposition')
@@ -159,6 +212,7 @@ def run():
     save('state.json',state)
     record['status']='ok'
     report='# PDE5 | '+str(today)+' | '+record['role']+'\n\n'+ '\n\n'.join('## '+k.title()+'\n\n'+v for k,v in answer.items())
+    if record.get('stop_reason'):report+='\n\nSession stop: '+record['stop_reason']
     report+='\n\nWeekly input + output tokens including cache: '+str(used+spend(record))+'. Subscription percentage unknown.\n'
     P('LATEST.md').write_text(report,encoding='utf8')
     if 'audit' in record['role']:P('runs',str(today)+'.md').write_text(report,encoding='utf8')
